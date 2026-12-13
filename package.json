@@ -1,0 +1,38 @@
+{
+  "name": "@aksharp5/galley",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist",
+    "docs"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./react": "./dist/react.js"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "bun test test",
+    "check": "bun run build && tsc --ignoreConfig --strict --noEmit --jsx react-jsx --module nodenext --target es2022 example/reply.tsx test/blocks.tsx && bun run test",
+    "example": "bun run build && bun build example/index.html --outdir .local/example --production",
+    "test:browser": "bun run example && bun build test/blocks.tsx --outdir .local/test --production && node test/browser.mjs"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "playwright-core": "^1.60.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "^6.0.0"
+  }
+}
