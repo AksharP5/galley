@@ -44,6 +44,42 @@ try {
   assert.equal(results.busy, "false");
   assert.equal(results.replaced, "Replacement");
 
+  await page.addStyleTag({ path: resolve("src/lines.css") });
+  const code = await page.evaluate(() => {
+    const lines = Array.from({ length: 35 }, (_, i) => "const x" + i + " = " + i);
+    lines[15] = lines[16] = "";
+    window.code(lines);
+    const el = document.querySelector("code");
+    const spans = el.querySelectorAll(".line");
+    getSelection().setBaseAndExtent(spans[14].firstChild, 0, spans[17].firstChild, 9);
+    window.code([...lines, "const y"]);
+    const selected = getSelection().toString();
+    const visible = el.innerText;
+    const source = el.textContent;
+    return { selected, visible, source, original: lines.join("\n") };
+  });
+  assert.equal(code.selected, "const x14 = 14\n\n\nconst x17");
+  assert.equal(code.visible, code.original + "\nconst y");
+  assert.equal(code.source, code.visible);
+  // A separator outside an inline block paints a selection stripe as tall as
+  // the entire group. Compare against native text on the same browser and font.
+  const pre = page.locator("pre");
+  const grouped = await pre.screenshot();
+  await page.evaluate((source) => {
+    window.code([source], true);
+    const text = document.querySelector("code").firstChild;
+    getSelection().setBaseAndExtent(
+      text,
+      source.indexOf("const x14"),
+      text,
+      source.indexOf("const x17") + 9,
+    );
+  }, code.source);
+  const native = await pre.screenshot();
+  assert.ok(grouped.equals(native), "Line groups changed the painted selection");
+  await page.evaluate(() => window.code(["edited", "", "last"]));
+  assert.equal(await pre.textContent(), "edited\n\nlast");
+
   await page.route("https://example.test/**", (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     return route.fulfill({ path: resolve(".local/example", name) });

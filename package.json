@@ -5,13 +5,15 @@
   "type": "module",
   "files": [
     "dist",
+    "src/lines.css",
     "docs"
   ],
   "exports": {
     ".": "./dist/index.js",
-    "./react": "./dist/react.js"
+    "./react": "./dist/react.js",
+    "./lines.css": "./src/lines.css"
   },
-  "sideEffects": false,
+  "sideEffects": ["*.css"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "bun test test",

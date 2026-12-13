@@ -33,10 +33,32 @@ const Reply = createBlockRenderer<string, "light" | "dark">(
 <Reply key={message.id} blocks={blocks} context={theme} streaming={message.streaming} />
 ```
 
-- Keep the array and its values immutable. Galley compares each group of 16 blocks by value with `Object.is`. A changed group reruns its render callback. Stable groups keep their React children. No wrapper elements appear in the document.
+- Keep the array and its values immutable. Galley compares each group of 16 blocks by value with `Object.is`. A changed group reruns its render callback. Stable groups keep their React children. The default block layout adds no wrapper elements.
 - Block positions identify content within one reply. Use a keyed list for reorderable tool cards. Put changing render options in `context` and reuse it while the options stay the same.
 - During streaming, only the last block gets `stable=false`. This flag is a cache hint. A correction can replace earlier blocks. Read the actual message status for permissions, controls and completion.
 - A blank line can occur inside a fence or a list. A later reference can change an earlier link. When the parser cannot guarantee independent blocks, pass `[message.text]`. Keep the host's URL rules, sanitizer and extensions.
+
+## Stream a code fence on the web
+
+Use line mode inside a preformatted code block. Pass one immutable value per logical line and render each as a single inline element. The stylesheet lets the browser lay out completed groups independently. It preserves the actual text and separators for selection, copy and search.
+
+```tsx
+import "@aksharp5/galley/lines.css";
+import { createBlockRenderer } from "@aksharp5/galley/react";
+
+const Lines = createBlockRenderer<string, undefined>(
+  (line) => <span>{line}</span>,
+  "lines",
+);
+
+<pre data-wrap="true" style={{ whiteSpace: "pre-wrap" }}>
+  <code><Lines blocks={source.split("\n")} context={undefined} streaming /></code>
+</pre>
+```
+
+Use `data-wrap="true"` on a wrapping pre or its container to enable independent line boxes. For horizontal scrolling, omit the attribute or set it to `"false"`. The React grouping still works.
+
+Keep the empty last item when the source ends in a newline. For highlighting, pass the host tokenizer's line objects and render their tokens in the span. Reuse completed objects and replace the unfinished ones. A trailing newline added by a Markdown parser can disappear on the next token. Keep it in the display, outside the tokenizer's committed prefix. See the [T3 adapter](docs/t3.md) for the handling of corrections and multiline syntax.
 
 ## Optional frame scheduling
 

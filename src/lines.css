@@ -1,0 +1,18 @@
+/* Keep changes to inline text inside the code box. Intrinsic width preserves
+   the pre's end padding when an unwrapped line scrolls horizontally. */
+pre > code:has(> [data-galley-lines]) {
+  display: block;
+  width: fit-content;
+  min-width: 100%;
+  unicode-bidi: inherit;
+}
+
+/* In a wrapping pre, each group takes a full row. The newline belongs to
+   its line, or Chromium paints a selected separator down the entire group.
+   A final empty span after a newline must not introduce another row. */
+[data-wrap="true"] [data-galley-lines]:not(:has(> :only-child:empty)) {
+  display: inline-block;
+  vertical-align: top;
+  width: 100%;
+  unicode-bidi: inherit;
+}
