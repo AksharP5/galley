@@ -1,7 +1,56 @@
 # Galley
 
-Galley is a conversation renderer in early development. Its goal is to keep long AI conversations responsive while text streams in, tools finish and the space available for reading changes.
+Galley renders the changing part of an AI reply while the host keeps its own Markdown, code highlighting, tools and scrolling. It works with DOM or native React components. A separate frame scheduler works without React.
 
-When you scroll up to read a line of code, that line should stay under your eyes as new output arrives. When you follow the latest reply, you should see each update without losing the ability to select text, search, or use the keyboard.
+This is a private ESM package. The [T3 Code](docs/t3.md) and [OpenCode](docs/opencode.md) experiments compare real host components with their existing renderers. These integrations run in disposable checkouts. Keep OpenCode's existing renderer. Its client already batches events, and another queue made burst latency worse.
 
-The first target is T3 Code. [Evaluation](docs/evaluation.md) describes what a replacement must preserve and how to test it. There is no published package or verified performance claim yet.
+## Try it
+
+Use Bun 1.4.4. Run these commands in the checkout.
+
+```sh
+bun install --frozen-lockfile
+bun run check
+bun run example
+```
+
+Serve `.local/example` with a static file server. The [example](example/reply.tsx) streams a typed reply. Select the first paragraph, open the file read, then stop and replay the response. To exercise it in Chromium, run `CHROMIUM=/path/to/chromium bun run test:browser`. The default executable is `/usr/bin/chromium`.
+
+For a local app, run `bun run build` and use a file dependency pointing at this directory. React is an optional peer. The engine owns no transport, HTML injection, clipboard access or global cache.
+
+## Render a reply
+
+Declare the component once. Give each message its own key and pass the blocks your parser already recognizes.
+
+```tsx
+import { createBlockRenderer } from "@aksharp5/galley/react";
+
+const Reply = createBlockRenderer<string, "light" | "dark">(
+  (source, theme, stable) =>
+    <HostMarkdown source={source} theme={theme} cache={stable} />
+);
+
+<Reply key={message.id} blocks={blocks} context={theme} streaming={message.streaming} />
+```
+
+- Keep the array and its values immutable. Galley compares each group of 16 blocks by value with `Object.is`. A changed group reruns its render callback. Stable groups keep their React children. No wrapper elements appear in the document.
+- Block positions identify content within one reply. Use a keyed list for reorderable tool cards. Put changing render options in `context` and reuse it while the options stay the same.
+- During streaming, only the last block gets `stable=false`. This flag is a cache hint. A correction can replace earlier blocks. Read the actual message status for permissions, controls and completion.
+- A blank line can occur inside a fence or a list. A later reference can change an earlier link. When the parser cannot guarantee independent blocks, pass `[message.text]`. Keep the host's URL rules, sanitizer and extensions.
+
+## Optional frame scheduling
+
+```ts
+import { createStream } from "@aksharp5/galley";
+
+const reply = createStream<string>(showText);
+reply.push("The");
+reply.push("The result");
+reply.finish("The result is ready.");
+```
+
+Use one stream per independently replaceable value. The first push after idle renders immediately. Further pushes before a frame replace the pending snapshot. After a quiet frame the scheduler stops. `finish(value)` cancels any pending frame and delivers the final snapshot synchronously. `cancel()` discards pending work on unmount or interruption. A host can pass its own frame function as the second argument. It must request a future callback and return its cancellation function.
+
+Keep every raw delta in the source of truth. Send only full display snapshots to Galley. Deliver errors, approvals, tool events and completion directly, even while display frames are suspended. Search and copy should read the authoritative source. Skip scheduling when the host already batches updates.
+
+See [evaluation criteria](docs/evaluation.md) for the checks to run before enabling an adapter.
