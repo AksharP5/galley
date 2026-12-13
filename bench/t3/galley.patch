@@ -45,3 +45,37 @@ index 6b69c1a7..6cd07442 100644
 +        <MarkdownBlocks blocks={blocks} context={markdown} streaming={props.isStreaming === true} />
        </ChatMarkdownRendererContext>
        {localMediaPreview ? (
+diff --git a/apps/web/src/components/chat/HighlightedCodeLines.tsx b/apps/web/src/components/chat/HighlightedCodeLines.tsx
+index ce94028b..f05b2570 100644
+--- a/apps/web/src/components/chat/HighlightedCodeLines.tsx
++++ b/apps/web/src/components/chat/HighlightedCodeLines.tsx
+@@ -1,2 +1,4 @@
++import "@aksharp5/galley/lines.css";
++import { createBlockRenderer } from "@aksharp5/galley/react";
+ import { toHtml } from "hast-util-to-html";
+ import { toJsxRuntime } from "hast-util-to-jsx-runtime";
+@@ -25,4 +27,9 @@ const HighlightedLine = memo(function HighlightedLine({ node }: { node: Highligh
+ });
+
++const Lines = createBlockRenderer<HighlightedNode, undefined>(
++  (node) => <HighlightedLine node={node} />,
++  "lines",
++);
++
+ /** Preserve completed lines' DOM to avoid reparsing unchanged tokens. */
+ export function HighlightedCodeLines({ root }: { root: HighlightedRoot }) {
+@@ -37,9 +44,9 @@ export function HighlightedCodeLines({ root }: { root: HighlightedRoot }) {
+       elementShell(code),
+       undefined,
+-      code.children.map((node, index) => (
+-        // Appending tokens and lines preserves line positions.
+-        // oxlint-disable-next-line react/no-array-index-key
+-        <HighlightedLine key={index} node={node} />
+-      )),
++      <Lines
++        blocks={code.children.filter((node) => node.type === "element")}
++        context={undefined}
++        streaming
++      />,
+     ),
+   );

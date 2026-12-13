@@ -4,17 +4,16 @@ import { launch, open } from "./browser.mjs";
 const paragraph = (i) =>
   "Step " + i + ". Compare **warm** requests with `cache.get(key)` before changing the limit.\n\n";
 const prose = Array.from({ length: 260 }, (_, i) => paragraph(i)).join("");
-const fence =
+const codePrefix =
   "```ts\n" +
-  Array.from({ length: 900 }, (_, i) => "const entry" + i + " = cache.read(" + i + ");\n").join(
-    "",
-  ) +
-  "```\n\n";
+  Array.from({ length: 900 }, (_, i) => "const entry" + i + " = cache.read(" + i + ");\n").join("");
 const workloads = {
   short: { rows: 0, prefix: "", count: 36, period: 35 },
   long: { rows: 2000, prefix: prose, count: 60, period: 25 },
   burst: { rows: 2000, prefix: prose, count: 180, period: 5 },
-  code: { rows: 2000, prefix: fence, count: 90, period: 10 },
+  code: { rows: 2000, prefix: codePrefix + "```\n\n", count: 90, period: 10 },
+  smallCode: { rows: 0, prefix: "```ts\n// ", count: 48, period: 25 },
+  open: { rows: 2000, prefix: codePrefix + "// ", count: 48, period: 25 },
   global: {
     rows: 50,
     prefix: "[see][note]\n\n" + prose.slice(0, 2400) + "\n\n[note]: https://example.com\n\n",
@@ -26,6 +25,7 @@ const quantile = (values, p) => values.toSorted((a, b) => a - b)[Math.ceil(value
 const round = (x) => Math.round(x * 10) / 10;
 
 async function run(browser, build, workload) {
+  const growing = workload === "open" || workload === "smallCode";
   const { rows, prefix, count, period } = workloads[workload];
   const { page, errors } = await open(browser, build, rows);
   const cdp = await page.context().newCDPSession(page);
@@ -53,19 +53,27 @@ async function run(browser, build, workload) {
     }
     throw Error("Opening did not settle");
   });
-  await page.evaluate((text) => window.push(text + "Results"), prefix);
-  await page.waitForFunction(() =>
-    document.querySelector(".chat-markdown[data-streaming]")?.textContent.endsWith("Results"),
-  );
+  const prepare = await page.evaluate(async (text) => {
+    const start = performance.now();
+    window.push(text + "Results");
+    const live = document.querySelector(".chat-markdown[data-streaming]");
+    for (let i = 0; i < 180; i++) {
+      await new Promise(requestAnimationFrame);
+      if (text.startsWith("```") && !live.querySelector(".chat-markdown-shiki code")) continue;
+      if (live.textContent.trimEnd().endsWith("Results")) return performance.now() - start;
+    }
+    throw Error("Missing initial content");
+  }, prefix);
   await page.waitForTimeout(350);
   await cdp.send("HeapProfiler.collectGarbage");
   const before = await metrics();
-  const { latency, commit, gaps, seen, duration, end, distance } = await page.evaluate(
-    async ({ prefix, count, period }) => {
+  const { latency, commit, queue, gaps, seen, duration, end, distance } = await page.evaluate(
+    async ({ prefix, count, period, growing }) => {
       const viewport = window.list().getScrollableNode();
       const now = () => performance.now();
       const live = document.querySelector(".chat-markdown[data-streaming]");
       const latency = [],
+        queue = [],
         commit = [],
         gaps = [];
       let text = prefix + "Results",
@@ -76,7 +84,7 @@ async function run(browser, build, workload) {
             [
               "onmessage = ({data: {count, period}}) => {" +
                 "const start = performance.now(); let i=0;" +
-                "function send(){postMessage(++i);if(i<count)setTimeout(send,start+i*period-performance.now())}send()}",
+                "function send(){postMessage([++i,performance.timeOrigin+performance.now()]);if(i<count)setTimeout(send,start+i*period-performance.now())}send()}",
             ],
             { type: "text/javascript" },
           ),
@@ -84,7 +92,14 @@ async function run(browser, build, workload) {
       );
       const sent = [];
       const record = (samples, time) => {
-        const value = Number(live.lastElementChild?.textContent.match(/(\d+)$/)?.[1]);
+        let line = live.lastElementChild;
+        if (growing) {
+          // Markdown adds an empty line after the last visible token.
+          const tail = live.querySelector(".chat-markdown-shiki code").lastElementChild;
+          const empty = tail.classList.contains("line") ? tail : tail.lastElementChild;
+          line = empty.previousElementSibling ?? tail.previousElementSibling?.lastElementChild;
+        }
+        const value = Number(line?.textContent.match(/(\d+)$/)?.[1]);
         if (!value || value <= samples.length) return false;
         while (samples.length < value) samples.push(time - sent[samples.length]);
         return true;
@@ -94,9 +109,12 @@ async function run(browser, build, workload) {
       const channel = new MessageChannel();
       const start = now();
       let last = start;
-      worker.onmessage = ({ data: i }) => {
+      worker.onmessage = ({ data: [i, published] }) => {
         sent.push(now());
-        text += (i % 12 === 0 ? "\n\nBatch " : " item") + i;
+        queue.push(sent.at(-1) + performance.timeOrigin - published);
+        text += growing
+          ? ["\nconst row", " = read(", " + ", "); // "][(i - 1) % 4] + i
+          : (i % 12 === 0 ? "\n\nBatch " : " item") + i;
         window.push(text);
       };
       worker.postMessage({ count, period });
@@ -117,6 +135,11 @@ async function run(browser, build, workload) {
       channel.port1.close();
       channel.port2.close();
       const duration = now() - start;
+      if (growing) {
+        if (live.querySelector(".chat-markdown-shiki code").textContent !== text.slice(6) + "\n")
+          throw Error("Incomplete code");
+        text += "\n```";
+      }
       window.finish(text + "\n\nComplete");
       for (let i = 0; i < 180; i++) {
         await new Promise(requestAnimationFrame);
@@ -128,12 +151,21 @@ async function run(browser, build, workload) {
             el.textContent.endsWith("Complete"),
           )
         ) {
-          return { latency, commit, gaps, seen, duration, end: now() - start - duration, distance };
+          return {
+            latency,
+            commit,
+            queue,
+            gaps,
+            seen,
+            duration,
+            end: now() - start - duration,
+            distance,
+          };
         }
       }
       throw Error("Final text or end position did not settle");
     },
-    { prefix, count, period },
+    { prefix, count, period, growing },
   );
   const after = await metrics();
   await page.waitForTimeout(350);
@@ -149,8 +181,15 @@ async function run(browser, build, workload) {
     workload,
     build,
     start: round(start),
+    prepare: round(prepare),
     p50: round(quantile(latency, 0.5)),
     p95: round(quantile(latency, 0.95)),
+    arrival95: round(
+      quantile(
+        latency.map((value, i) => value + queue[i]),
+        0.95,
+      ),
+    ),
     dom95: round(quantile(commit, 0.95)),
     maxGap: round(Math.max(...gaps)),
     stalls: gaps.filter((t) => t > 34).length,
@@ -158,6 +197,8 @@ async function run(browser, build, workload) {
     duration: round(duration),
     end: round(end),
     distance,
+    layout: round((after.LayoutDuration - before.LayoutDuration) * 1000),
+    script: round((after.ScriptDuration - before.ScriptDuration) * 1000),
     task: round((after.TaskDuration - before.TaskDuration) * 1000),
     heap: round((settled.JSHeapUsedSize - before.JSHeapUsedSize) / 1048576),
     idle: round((idle.TaskDuration - settled.TaskDuration) * 1000),

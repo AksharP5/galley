@@ -1,0 +1,20 @@
+diff --git a/apps/web/src/index.css b/apps/web/src/index.css
+index 9d88a85a..9008332b 100644
+--- a/apps/web/src/index.css
++++ b/apps/web/src/index.css
+@@ -2874,2 +2874,15 @@ code {
+   outline: none;
+ }
++
++.chat-markdown-shiki pre > code {
++  display: block;
++  width: fit-content;
++  min-width: 100%;
++  unicode-bidi: inherit;
++}
++
++.chat-markdown-shiki .line:not(:empty) {
++  display: inline-block;
++  vertical-align: top;
++  unicode-bidi: inherit;
++}

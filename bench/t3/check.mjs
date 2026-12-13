@@ -138,8 +138,18 @@ async function largeReply(browser, build) {
   const code = lead + "\n\n```ts\n";
   await push(code + source);
   const live = page.locator(".chat-markdown[data-streaming]");
-  await live.getByText("row1199", { exact: false }).first().waitFor({ state: "attached" });
+  await live.locator(".chat-markdown-shiki .line").nth(1199).waitFor({ state: "attached" });
+  const codeSelection = await live.evaluate((el) => {
+    const lines = el.querySelectorAll(".chat-markdown-shiki .line");
+    getSelection().setBaseAndExtent(lines[15], 0, lines[16], lines[16].childNodes.length);
+    return getSelection().toString();
+  });
+  assert.match(codeSelection, /row15 = lookup\(15\);\s+const row16/);
   await push(code + source + "\nconst last = lookup(1200);\n```");
+  if (build === "galley") {
+    assert.equal(await page.evaluate(() => getSelection().toString()), codeSelection);
+  }
+  await page.evaluate(() => getSelection().removeAllRanges());
   const toggle = live.getByRole("button", { name: /wrap/i }).first();
   const initial = await toggle.getAttribute("aria-pressed");
   assert.match(initial, /^(true|false)$/);
@@ -170,6 +180,85 @@ async function largeReply(browser, build) {
   return { keptSelection, keptWrap };
 }
 
+async function streamingCode(browser, build) {
+  const { page, errors } = await open(browser, build, 40);
+  page.setDefaultTimeout(6000);
+  const code = page.locator(".chat-markdown-shiki code");
+  const toggle = page.getByRole("button", { name: /wrap/i }).first();
+  const lines = Array.from({ length: 45 }, (_, i) => "const row" + i + " = read(" + i + ");");
+  lines[2] = "  // " + "several words   ".repeat(14);
+  lines[3] = "\tconst wide = '" + "W".repeat(160) + "';";
+  lines[14] = lines[15] = lines[16] = "";
+  lines[29] = "   ";
+  lines[30] = "// مرحبا بالعالم";
+  lines[31] = "  // <blink> & <b>hello</b>";
+  let text = "```ts\n" + lines.join("\n");
+  const update = async (value) => {
+    await page.evaluate((source) => window.push(source), value);
+    await settle(page);
+    await code.waitFor();
+  };
+  await update(text);
+  const states = [];
+  const snapshot = async () => {
+    const state = await code.evaluate((el) => {
+      const pre = el.parentElement;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const selected = selection.toString();
+      selection.removeAllRanges();
+      return {
+        text: el.textContent,
+        visible: el.innerText,
+        selected,
+        size: [pre.scrollWidth, pre.scrollHeight],
+        lines: Array.from(el.querySelectorAll(".line"), (line) => line.innerHTML),
+        positions: Array.from(el.querySelectorAll(".line > span"), (token) => [
+          token.offsetLeft,
+          token.offsetTop,
+          token.offsetWidth,
+          token.offsetHeight,
+        ]),
+      };
+    });
+    states.push({ ...state, tree: await code.ariaSnapshot() });
+  };
+  for (const width of [960, 390]) {
+    await page.setViewportSize({ width, height: 720 });
+    await settle(page);
+    await snapshot();
+    await toggle.click();
+    await settle(page);
+    await snapshot();
+    await toggle.click();
+  }
+  for (const delta of [
+    "\n/* split",
+    "\ncomment */",
+    "\nconst val",
+    "ue = read(",
+    "42);",
+    "\n\n",
+    "\n```",
+  ]) {
+    text += delta;
+    await update(text);
+    await snapshot();
+  }
+  await update("```ts\n" + lines.slice(0, 15).join("\n") + "\nconst changed = 7;");
+  await snapshot();
+  await page.evaluate((source) => window.finish(source), text);
+  await page.locator(".chat-markdown[data-streaming]").waitFor({ state: "detached" });
+  await settle(page);
+  await snapshot();
+  assert.deepEqual(errors, []);
+  await page.close();
+  return states;
+}
+
 const browser = await launch();
 try {
   const original = await check(browser, "control");
@@ -177,6 +266,9 @@ try {
   assert.ok(updated.drift <= original.drift + 1);
   assert.deepEqual(updated.states, original.states);
   assert.equal(updated.tree, original.tree);
+  const reference = await streamingCode(browser, "control");
+  assert.deepEqual(await streamingCode(browser, "host"), reference);
+  assert.deepEqual(await streamingCode(browser, "galley"), reference);
   await largeReply(browser, "control");
   await largeReply(browser, "host");
   const kept = await largeReply(browser, "galley");

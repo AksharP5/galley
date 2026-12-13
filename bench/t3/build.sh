@@ -17,11 +17,13 @@ build() {
   (cd apps/web && node_modules/.bin/vp build --outDir "$1")
 }
 build control
-git apply "$here/keep.patch"
+git apply "$here/code.patch"
+git apply "$here/keep.patch" "$here/host.patch"
 build host
-git apply -R "$here/keep.patch"
+git apply -R "$here/keep.patch" "$here/host.patch"
 pkg=apps/web/node_modules/@aksharp5/galley
-mkdir -p "$pkg"
+mkdir -p "$pkg/src"
+cp "$here/../../src/lines.css" "$pkg/src/"
 cp -R "$here/../../dist" "$here/../../package.json" "$pkg/"
 git apply "$here/galley.patch"
 build galley

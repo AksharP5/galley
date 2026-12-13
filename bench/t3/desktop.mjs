@@ -38,10 +38,27 @@ for (const variant of ["control", "galley"]) {
     await win.setViewportSize({ width: 960, height: 720 });
     const { page, errors } = await open(browser, variant, 500, win);
     console.log(variant, await page.evaluate(() => navigator.userAgent));
-    await page.evaluate(() => window.push("**In progress**"));
-    await page.getByText("In progress").waitFor({ timeout: 6000 });
-    await page.evaluate(() => window.finish("## Completed\n\nFinal response"));
+    const start = "```ts\n" + "const value = read(0);\n".repeat(300) + "const total";
+    const code = page.locator(".chat-markdown-shiki code");
+    await page.evaluate((text) => window.push(text), start);
+    await code.waitFor({ timeout: 6000 });
+    const first = await code.locator(".line > span").first().elementHandle();
+    const updated = start + " = read(42);";
+    await page.evaluate((text) => window.push(text), updated);
+    await code.getByText("42", { exact: true }).waitFor({ timeout: 6000 });
+    assert.equal(await code.textContent(), updated.slice(6) + "\n");
+    if (variant === "galley") assert.ok(await first.evaluate((token) => token.isConnected));
+    const selected = await code.evaluate((el) => {
+      const lines = el.querySelectorAll(".line");
+      getSelection().setBaseAndExtent(lines[15], 0, lines[16], lines[16].childNodes.length);
+      return getSelection().toString();
+    });
+    assert.match(selected, /read\(0\);\nconst value/);
+    await page.evaluate((text) => window.finish(text + "\n```\n\n## Completed"), updated);
     await page.getByRole("heading", { name: "Completed" }).waitFor({ timeout: 6000 });
+    if (variant === "galley") {
+      assert.equal(await page.evaluate(() => getSelection().toString()), selected);
+    }
     assert.deepEqual(errors, []);
     await browser.close();
   } finally {
