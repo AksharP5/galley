@@ -19,6 +19,7 @@ public class ReplyTest {
   private static void collect(View view, StringBuilder text) {
     if (!view.isShown() || view.getAlpha() == 0f || !view.getGlobalVisibleRect(new Rect())) return;
     if (view instanceof TextView) text.append(((TextView) view).getText()).append('\n');
+    if ("TableGridView".equals(view.getClass().getSimpleName())) text.append("[table]\n");
     // The code block is drawn on a canvas. Its copy button exposes a label.
     if (view.isClickable() && "Copy".equals(view.getContentDescription())) {
       text.append("Copy\n");
@@ -72,6 +73,17 @@ public class ReplyTest {
           boolean copy = exposes(window, "Copy");
           boolean code = exposes(window, "const seconds = 60;");
           Log.i("Galley", "Accessible prose=" + prose + " copy=" + copy + " code=" + code);
+          assertTrue("Missing visible table in thread", seen.contains("[table]"));
+          boolean header = exposes(window, "Duration");
+          boolean first = exposes(window, "Minute");
+          boolean last = exposes(window, "Hour");
+          boolean value = exposes(window, "3600");
+          Log.i("Galley", "Accessible table header=" + header + " first=" + first + " last=" + last + " value=" + value);
+          String expectRows = InstrumentationRegistry.getArguments().getString("expectRows");
+          if (expectRows != null) {
+            boolean expected = Boolean.parseBoolean(expectRows);
+            assertTrue("Table exposure differs", header == expected && first == expected && last == expected && value == expected);
+          }
           boolean tail = exposes(window, "// End of code");
           Log.i("Galley", "Long code end=" + tail + " largest event description=" + largestDescription.get());
           accessibility.setOnAccessibilityEventListener(null);

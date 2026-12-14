@@ -15,7 +15,7 @@ jobs:
         include:
           - platform: ios
           - platform: android
-            variant: accessible
+            variant: stock
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
@@ -42,16 +42,10 @@ jobs:
         run: |
           git init -q "$RUNNER_TEMP/t3"
           cd "$RUNNER_TEMP/t3"
-          git fetch --depth 1 https://github.com/pingdotgg/t3code.git 688d971d06951f9dd8103e895293726e4dfd7a33
+          git fetch --depth 1 https://github.com/pingdotgg/t3code.git c8b2e126fbcabd88aa26b50be19c0862c929029b
           git checkout --detach FETCH_HEAD
           npm exec --yes --package=pnpm@12.26.0 -- pnpm --filter @t3tools/mobile-nitro... install --frozen-lockfile
           cd apps/mobile-nitro
-          if [[ "${{ matrix.variant }}" == accessible ]]; then
-            file=Modules/T3Markdown/android/src/main/java/com/margelo/nitro/app/t3markdown/MarkdownBlocks.kt
-            grep -q 'codeView.codeLayout = next.layout' "$file"
-            sed -i '/codeView.codeLayout = next.layout/a\    codeView.contentDescription = next.code' "$file"
-            git diff -- "$file"
-          fi
           node "$GITHUB_WORKSPACE/bench/native/nitro/prepare.mjs"
           npm exec --yes --package=pnpm@12.26.0 -- pnpm run prepare:native
       - name: Check streaming text in the iOS app

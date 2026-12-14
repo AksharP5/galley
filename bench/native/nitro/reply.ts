@@ -31,7 +31,9 @@ export const route: DetailRoutes["Thread"] = {
   subtitle: "",
 };
 const question = v2MessageRow("How many seconds are in a minute?", 0);
-const answer = "**Sixty seconds** in one minute.\n\n```ts\nconst seconds = ";
+const answer = "**Sixty seconds** in one minute.\n\n" +
+  "| Duration | Seconds |\n| --- | ---: |\n| **Minute** | 60 |\n| Hour | 3600 |\n\n" +
+  "```ts\nconst seconds = ";
 // Exercise the same horizontal code view beyond the 16 KiB highlight cutoff.
 const longLine = "// " + "abcdef".repeat(1024) + "\n";
 const code = answer + "60;\n";

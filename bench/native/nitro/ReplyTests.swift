@@ -9,6 +9,11 @@ final class ReplyTests: XCTestCase {
     if window.bounds.intersects(view.convert(view.bounds, to: window)) {
       if let text = view as? UITextView { return text.text ?? "" }
       if let label = view as? UILabel { return label.text ?? "" }
+      // Nitro exposes the table through a separate accessibility element for each row.
+      if String(describing: type(of: view)).hasSuffix("TableContainerView"),
+         let rows = view.accessibilityElements as? [UIAccessibilityElement] {
+        return rows.compactMap { $0.accessibilityLabel }.joined(separator: "\n")
+      }
       // T3's tiled code block exposes its source as a single VoiceOver element.
       if view.isAccessibilityElement { accessible = view.accessibilityLabel ?? "" }
     }
@@ -32,6 +37,9 @@ final class ReplyTests: XCTestCase {
       if settled == 5 {
         XCTAssertTrue(initial && partial, "Missing draft or stream, initial=\(initial), partial=\(partial)")
         XCTAssertTrue(seen.contains("seconds = 60;"), "Missing accessible code in \(seen)")
+        for value in ["Duration", "Minute", "Hour", "3600"] {
+          XCTAssertTrue(seen.contains(value), "Missing accessible table value: \(value)")
+        }
         XCTAssertFalse(seen.contains("Calculating"))
         try await measureReplies {
           windows.map { self.visibleText($0, in: $0) }.joined(separator: " ")
