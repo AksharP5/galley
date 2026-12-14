@@ -58,7 +58,7 @@ import { Galley } from "@aksharp5/galley/markdown";
 
 ## What changes
 
-- **Prose and lists.** You can select words in a growing paragraph. Galley also reuses completed items in simple lists. When a late definition changes an earlier link, Galley resolves the whole reply and keeps unaffected paragraphs mounted.
+- **Prose and lists.** The default paragraph keeps selected text when new words arrive after it. Galley reuses completed items in tight lists with one line per item. When a late definition changes an earlier link, Galley resolves the whole reply and keeps unaffected paragraphs mounted.
 - **Code.** Galley keeps finished lines of plain code selectable while new lines arrive. A custom highlighter still receives the full code string. If you provide your own `p`, `pre` or `code`, that component controls selection. Reuse your `components` object between renders.
 - **History.** With stable props, unchanged replies skip rendering when the parent updates. Finishing a stream keeps existing sections mounted so readers can keep their selection.
 - **Plugins and filters.** Options that can affect the entire document use the regular `react-markdown` path. Keep these options if your app depends on them. Galley preserves the parser’s URL handling, HTML rules and source positions.
@@ -79,7 +79,7 @@ Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select t
 
 ## Performance
 
-In [Chromium](docs/evaluation.md), 24 updates to a long reply with a link, list and code took 19.80 ms with Galley and 195.25 ms with `react-markdown`. The test measures rendering through layout. Short replies showed little difference, and some long replies took longer to open.
+In [Chromium](docs/evaluation.md), 24 updates to a reply with a link, a list, code and 260 paragraphs took 15.10 ms with Galley and 189.40 ms with `react-markdown`. This measures rendering through layout. Short replies save less time. Some long replies take longer to open, and keeping completed sections mounted uses memory.
 
 Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to repeat the comparison.
 

@@ -6,27 +6,44 @@ The [browser test](../test/measure.mjs) sends the same Markdown to Galley and `r
 
 ## Results
 
-All times are milliseconds. Each column shows `react-markdown` → Galley. The update column sums 24 updates. Opening and finishing are separate.
+Each cell shows milliseconds for `react-markdown` → Galley. **24 updates** is total rendering work across the stream. It excludes the initial open and final update. **p95** is the second slowest of the 24 updates.
 
 | Reply | Open | 24 updates | p95 update | Finish |
 | --- | ---: | ---: | ---: | ---: |
-| One plain paragraph | 0.80 → 0.85 | 16.45 → 17.45 | 0.80 → 0.85 | 0.70 → 0.70 |
-| One formatted paragraph and a short reply | 1.00 → 1.20 | 19.10 → 16.10 | 1.00 → 0.80 | 0.80 → 0.70 |
-| 260 formatted paragraphs | 12.15 → 12.45 | 186.50 → 20.85 | 10.45 → 1.05 | 6.75 → 0.90 |
-| Same 260 paragraphs with Windows line endings | 11.30 → 13.80 | 176.70 → 22.35 | 10.05 → 1.05 | 7.20 → 0.80 |
-| Link, list and code before 260 paragraphs | 12.20 → 12.80 | 195.25 → 19.80 | 9.80 → 0.90 | 8.35 → 0.85 |
-| Ten new paragraphs per update | 0.70 → 0.80 | 114.50 → 49.70 | 7.95 → 2.75 | 7.30 → 1.00 |
-| Appending lines inside a 1,000-line fence | 7.95 → 4.05 | 160.70 → 52.50 | 8.90 → 2.60 | 3.05 → 0.60 |
-| Link defined at the end of a long reply | 11.90 → 12.30 | 183.95 → 19.60 | 8.95 → 0.95 | 7.85 → 8.55 |
-| One live reply below 40 saved replies | 2.90 → 2.95 | 50.70 → 17.25 | 2.40 → 0.80 | 2.05 → 0.65 |
+| One plain paragraph | 0.70 → 0.80 | 17.05 → 14.85 | 0.80 → 0.70 | 0.70 → 0.60 |
+| One formatted paragraph and a short reply | 1.00 → 1.10 | 19.20 → 13.60 | 1.00 → 0.70 | 0.75 → 0.60 |
+| One 13,600-character paragraph | 2.35 → 1.55 | 52.85 → 36.95 | 2.40 → 1.80 | 2.15 → 1.45 |
+| 260 formatted paragraphs | 11.45 → 12.85 | 195.20 → 17.60 | 10.90 → 0.90 | 7.65 → 0.70 |
+| Same 260 paragraphs with Windows line endings | 12.25 → 11.10 | 163.50 → 15.05 | 8.00 → 0.70 | 6.55 → 0.60 |
+| Link, list and code before 260 paragraphs | 11.65 → 13.20 | 189.40 → 15.10 | 9.25 → 0.70 | 8.00 → 0.60 |
+| TypeScript generic before 260 paragraphs | 11.45 → 13.05 | 178.20 → 17.10 | 8.65 → 0.85 | 7.10 → 0.70 |
+| Mapped type in a fence before 260 paragraphs | 11.90 → 12.30 | 182.20 → 15.95 | 9.00 → 0.80 | 7.45 → 0.70 |
+| GFM table and tasks before 260 paragraphs | 16.70 → 18.35 | 308.70 → 22.60 | 13.75 → 1.10 | 12.65 → 1.00 |
+| List growing from 320 to 344 items | 18.55 → 19.40 | 297.65 → 116.65 | 14.25 → 5.25 | 12.30 → 4.55 |
+| Ten new paragraphs per update | 0.70 → 0.65 | 117.25 → 40.65 | 10.05 → 2.00 | 7.90 → 0.85 |
+| Appending lines inside a 1,000-line fence | 7.70 → 3.80 | 153.25 → 50.00 | 7.45 → 2.25 | 3.15 → 0.65 |
+| Link defined at the end of a long reply | 11.65 → 12.75 | 196.00 → 16.15 | 9.70 → 0.80 | 8.70 → 9.10 |
+| One live reply below 40 saved replies | 3.10 → 4.30 | 52.80 → 14.65 | 2.50 → 0.70 | 2.15 → 0.60 |
 
-Compared with the previous Galley build, 24 updates fell from 182.80 to 22.35 ms with Windows line endings and from 53.15 to 17.25 ms with 40 saved replies. The plain paragraph rose from 17.20 to 17.45 ms. Adding ten paragraphs per update rose from 46.50 to 49.70 ms. Run times overlapped in both slower cases.
+Long replies benefit most when new text leaves the earlier sections alone. In the GFM case both renderers use `remark-gfm`. The code case uses plain text without a highlighter. No test batches or drops updates.
 
-For the 40-reply thread, wrapping `react-markdown` in React’s `memo` brought update work down from 50.70 to 15.90 ms. Galley took 17.25 ms. If your only problem is re-rendering unchanged history, try `memo` first. Both approaches need stable props.
+- **Opening a reply.** Galley does extra work to find safe boundaries. In a separate check of 48 mounts per renderer, opening the formatted prose took 11.1 → 11.5 ms and the GFM example took 17.0 → 17.3 ms. Use `streaming={false}` for saved replies to skip this work.
+- **Finishing a reply.** A late link definition can change text anywhere in the document. Resolving it took 8.70 → 9.10 ms in this run.
+- **Saved history.** Wrapping `react-markdown` in React’s `memo` brought the 40-reply update total down to 16.40 ms. Galley took 14.65 ms. Try `memo` first if the only problem is unchanged messages rendering again. Both approaches need stable props.
 
-A long reply can cost more to open. In a separate test of 40 openings per renderer with Windows line endings, median opening time was 10.0 ms for `react-markdown` and 10.9 ms for Galley. Use `streaming={false}` for saved replies to skip splitting. A late link definition can require parsing the full document again. The code case uses plain text without a highlighter.
+Each cell is the median of eight measurements on two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each machine ran four rounds after a warm-up, reversing the order every round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The checked-in command runs four measured rounds on one machine.
 
-Each cell is the median of eight measurements across two machines. Each ran four rounds after one warm-up, reversing order every round. The comparison also included [the previous build](https://github.com/AksharP5/galley/commit/811b5d1bea880a0a4eb3bc2b0c71f3b74bbd85c7) in the same production bundle. The p95 is the second slowest of 24 updates. The checked-in command runs one set of four rounds without the previous build. Both runs used Debian 13, AMD EPYC virtual CPUs, headless Chromium 154 at 760 × 720, Bun 1.4.4 and the versions in [bun.lock](../bun.lock).
+## Changes from the previous build
+
+We also included [Galley 78ad803](https://github.com/AksharP5/galley/commit/78ad8038b5e426cf4fecce03d78f405df44c8b30) in the same production bundle. To compare revisions, run the same workloads with a separate import of the earlier Markdown component. Give it the same props and `remark-gfm` for the GFM case.
+
+Across 24 updates, formatted prose fell from 22.65 to 17.60 ms, the mapped type example from 188.75 to 15.95 ms, GFM from 309.05 to 22.60 ms and the list from 305.20 to 116.65 ms. Code was effectively unchanged at 49.70 → 50.00 ms, with overlapping runs.
+
+## Retained memory
+
+Short text slices can keep a whole earlier reply alive in V8. The browser command appends 880 plain paragraphs, collects garbage every 220 updates and reports JavaScript heap bytes. The last sample replaces the reply to check that memory can be reclaimed.
+
+In one separate Chromium run with all three versions bundled, the live page used **37.77 MB** with the previous Galley, **5.53 MB** with this version and **4.65 MB** with `react-markdown` after 880 paragraphs. Galley still keeps React components for completed sections. These figures include the page’s JavaScript baseline, exclude native DOM and GPU memory, and vary with browser and build.
 
 ## Check your app
 

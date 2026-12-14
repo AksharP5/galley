@@ -9,15 +9,27 @@ async function stream({ name, baseline }) {
       { length: count },
       (_, i) => "Check " + i + ". Read `cache.get(key)` before updating the *limit*.\n\n",
     ).join("");
-  const mixed =
-    "See [the docs](/docs).\n\n- Read the file\n- Edit it\n\n```ts\nconst x = 1;\n```\n\n";
-  const start = name === "reference" ? "See [source][file].\n\n" : name === "mixed" ? mixed : "";
-  let text =
-    name === "plain" || name === "thread"
-      ? "Checking the cache"
-      : name === "code"
-        ? "Review the code.\n\n```ts\n" + "const line = collection.get(key);\n".repeat(1000)
-        : start + history(name === "short" ? 1 : name === "growing" ? 0 : 260) + "Checking";
+  const item = (i) =>
+    "- Verify **entry " + i + "** via `store.get(item)` and revalidate the current branch.";
+  const prefixes = {
+    reference: "See [source][file].\n\n",
+    generic: "Use `Map<string, T>` for cached data.\n\n",
+    mapped: "```ts\ntype Keys<T> = { [K in keyof T]: T[K] };\n```\n\n",
+    gfm: "See www.example.org.\n\n- [x] Read\n- [ ] Edit\n\nFile | Status\n--- | ---\ncache.ts | ~~old~~ new\n\n",
+    mixed: "See [the docs](/docs).\n\n- Read the file\n- Edit it\n\n```ts\nconst x = 1;\n```\n\n",
+  };
+  let text;
+  if (name === "plain" || name === "thread") text = "Checking the cache";
+  else if (name === "code")
+    text = "Review the code.\n\n```ts\n" + "const line = collection.get(key);\n".repeat(1000);
+  else if (name === "list")
+    text = "Checks\n\n" + Array.from({ length: 320 }, (_, i) => item(i)).join("\n");
+  else if (name === "single") text = "Check whether the item is stored. ".repeat(400);
+  else
+    text =
+      (prefixes[name] ?? "") +
+      history(name === "short" ? 1 : name === "growing" ? 0 : 260) +
+      "Checking";
   if (name === "windows") text = text.replaceAll("\n", "\r\n");
   const saved =
     name === "thread"
@@ -28,7 +40,8 @@ async function stream({ name, baseline }) {
 
   function show(streaming) {
     const start = performance.now();
-    window.markdown(text, streaming, baseline, saved);
+    if (name === "gfm") window.gfm(text, baseline, streaming);
+    else window.markdown(text, streaming, baseline, saved);
     window.scrollTo(0, document.body.scrollHeight);
     return performance.now() - start;
   }
@@ -39,6 +52,7 @@ async function stream({ name, baseline }) {
     await frame();
     await frame();
     if (name === "code") text += "const key" + i + " = 4;\n";
+    else if (name === "list") text += "\n" + item(319 + i);
     else if (name === "growing") text += "\n\n" + history(10) + "Verified " + i;
     else text += " " + i;
     updates.push(show(true));
@@ -59,9 +73,14 @@ export async function measureMarkdown(page) {
   for (const name of [
     "plain",
     "short",
+    "single",
     "prose",
     "windows",
     "mixed",
+    "generic",
+    "mapped",
+    "gfm",
+    "list",
     "growing",
     "code",
     "reference",
