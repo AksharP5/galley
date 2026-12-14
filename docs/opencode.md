@@ -38,7 +38,7 @@ The application and client suites passed all 24 selected upstream tests. A separ
 
 ## Reproduce
 
-Use Bun 1.4.4, Bash, Git, patch and GNU timeout on Linux. Start at the Galley root.
+Use Bun 1.4.4, Bash, Git, patch and GNU timeout on Linux. Start at the root of Galley’s `host-benchmarks` branch.
 
 ```sh
 bun install --frozen-lockfile

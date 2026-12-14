@@ -3,7 +3,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
 if [[ ${1:-} == --app ]]; then
-  revision=ef54fc1eb74a254b4848f036019590868679d0ba
+  revision=4e011830958d9a9bb8578713f8e49f288757879f
 fi
 : "${T3:?Set T3 to a new empty directory}"
 cd "$T3"
@@ -53,7 +53,9 @@ if [[ -n ${PRIOR:-} ]]; then
   fi
   git apply -R "${patches[@]}"
 fi
-git apply "$here"/{code,follow,highlight,keep}.patch
+git apply "$here"/{follow,highlight}.patch
+# The app already includes the streaming tokenizer and selection fixes.
+if [[ ${1:-} != --app ]]; then git apply "$here"/{code,keep}.patch; fi
 git apply "$here/host.patch"
 build host
 git apply -R "$here/host.patch"

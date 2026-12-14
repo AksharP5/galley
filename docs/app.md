@@ -4,13 +4,17 @@ The [demo](#try-the-app) runs the T3 composer, local server, WebSocket, SQLite s
 
 ## Current demo
 
-[The build](../bench/t3/build.sh) pins [T3 Code ef54fc1](https://github.com/pingdotgg/t3code/tree/ef54fc1eb74a254b4848f036019590868679d0ba). I also checked patch compatibility through [2682179](https://github.com/pingdotgg/t3code/commit/2682179a40398d9bd0c04ded6dfd21063a6a4911). That revision includes a desktop reconnection fix after sleep. All timings below use the specified pins. The [timeline and mobile fixtures](t3.md) use their own pin.
+[The build](../bench/t3/build.sh) pins [T3 Code 4e01183](https://github.com/pingdotgg/t3code/tree/4e011830958d9a9bb8578713f8e49f288757879f). All three builds include upstream’s [selection and speech fix](https://github.com/pingdotgg/t3code/pull/55447), [incremental highlighting](https://github.com/pingdotgg/t3code/pull/55431) and [minimap update](https://github.com/pingdotgg/t3code/pull/55458). The [isolated timeline and mobile tests](t3.md) use an earlier pin.
 
-**Stock** is the original app. **Host** applies the standalone T3 fixes. **Galley** uses the same fixes with the [React adapter](../bench/t3/galley.patch) for groups of blocks and lines. Both integrations now carry the [selection fix](https://github.com/pingdotgg/t3code/pull/55447). The earlier demo kept blocks mounted but restarted Read Aloud positions at zero in every block. Each block now gets its offset in the full reply, including any blank lines and earlier code. The cache distinguishes identical text at different positions.
+**Stock** is the original app. **Host** adds the [scrolling](../bench/t3/follow.patch), [grammar loading](../bench/t3/highlight.patch) and [line styling](../bench/t3/host.patch) changes. **Galley** uses the same scrolling and loading changes with the [React adapter](../bench/t3/galley.patch) for groups of blocks and highlighted lines.
+
+## Earlier comparison on T3 Code ef54fc1
+
+To reproduce this section, use the [earlier benchmark checkout](https://github.com/AksharP5/galley/tree/606f4b6) with [T3 Code ef54fc1](https://github.com/pingdotgg/t3code/tree/ef54fc1eb74a254b4848f036019590868679d0ba). At that revision, the selection and tokenizer fixes were applied only to Host and Galley. The following data predates their inclusion upstream.
 
 In the Galley production build, I disabled wrapping on a TypeScript fence and selected 48 characters in paragraph two while the answer streamed. After completion the selection remained, the code stayed unwrapped and Cite added the passage to the composer. The first list item after the code carried its original start offset of 276. The patched web app also passed [211 upstream tests](../bench/t3/test.sh), including Read Aloud on a streamed reply.
 
-### Measurements on ef54fc1
+### Replay measurements
 
 Each cell shows both measurements in run order. These are the [samples marked `aligned`](../bench/t3/app.jsonl). The builds ran in stock, host, Galley order and then in reverse on a shared Linux desktop with an Intel Core i5-14400F, 32 GiB RAM and Chromium 155.0.8059.84. Two runs per build can show large differences but cannot establish a reliable ranking for startup or small replies.
 
@@ -69,7 +73,7 @@ The [default server filter](https://github.com/pingdotgg/t3code/blob/6829b65dc28
 
 ## Try the app
 
-Use a disposable checkout on Linux x86-64 with Git, Bun 1.4.4, Node 26.12, pnpm 12.26.0 and Chromium. Run from Galley.
+Use a disposable checkout on Linux x86-64 with Git, Bun 1.4.4, Node 26.12, pnpm 12.26.0 and Chromium. Run from the root of Galley’s `host-benchmarks` branch.
 
 ```sh
 bun install --frozen-lockfile
