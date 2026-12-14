@@ -1,11 +1,13 @@
 package dev.galley;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.SystemClock;
-import androidx.test.core.app.ApplicationProvider;
 import androidx.test.core.app.ActivityScenario;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.platform.app.InstrumentationRegistry;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
@@ -14,12 +16,11 @@ public final class ReplyTest {
         run(0);
     }
 
-    @Test public void stockTimeline() {
-        run(9154);
-    }
-
-    @Test public void galleyTimeline() {
-        run(9153);
+    @Test public void timelines() {
+        for (int round = 0; round < 4; round++) {
+            run(round % 2 == 0 ? 9154 : 9153);
+            run(round % 2 == 0 ? 9153 : 9154);
+        }
     }
 
     private void run(int port) {
@@ -31,10 +32,17 @@ public final class ReplyTest {
             while (SystemClock.elapsedRealtime() < deadline) {
                 scenario.onActivity(activity -> result.set(activity.reply.getTitle()));
                 String title = result.get();
-                if ("passed".equals(title) || (title != null && title.startsWith("failed"))) break;
+                if (title != null && title.startsWith("failed")) fail(title);
+                if (port == 0 && "passed".equals(title)) return;
+                if (port != 0 && title != null && title.startsWith("sample ")) {
+                    var status = new Bundle();
+                    status.putString("stream", "\n" + title + "\n");
+                    InstrumentationRegistry.getInstrumentation().sendStatus(2, status);
+                    return;
+                }
                 SystemClock.sleep(100);
             }
-            assertEquals("passed", result.get());
+            fail("Streaming did not finish, page title " + result.get());
         }
     }
 }

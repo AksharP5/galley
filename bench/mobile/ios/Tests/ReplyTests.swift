@@ -10,13 +10,13 @@ final class ReplyTests: XCTestCase {
     }
 
     @MainActor
-    func testStockTimeline() async throws {
-        try await run(XCTUnwrap(URL(string: "http://127.0.0.1:9154/mobile.html?rows=500")))
-    }
-
-    @MainActor
-    func testGalleyTimeline() async throws {
-        try await run(XCTUnwrap(URL(string: "http://127.0.0.1:9153/mobile.html?rows=500")))
+    func testTimelines() async throws {
+        for round in 0..<4 {
+            for port in round.isMultiple(of: 2) ? [9154, 9153] : [9153, 9154] {
+                let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/mobile.html?rows=500"))
+                try await run(url)
+            }
+        }
     }
 
     @MainActor
@@ -34,8 +34,11 @@ final class ReplyTests: XCTestCase {
         let deadline = Date().addingTimeInterval(75)
         while Date() < deadline {
             try await Task.sleep(for: .milliseconds(100))
-            if let title = view.title, title == "passed" || title.hasPrefix("failed") {
-                XCTAssertEqual(title, "passed")
+            guard let title = view.title else { continue }
+            if title.hasPrefix("failed") { return XCTFail(title) }
+            if url.isFileURL && title == "passed" { return }
+            if !url.isFileURL && title.hasPrefix("sample ") {
+                print(title)
                 return
             }
         }

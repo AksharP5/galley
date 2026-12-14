@@ -2,6 +2,7 @@ package dev.galley;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.ViewGroup;
 import android.webkit.WebView;
 
 public final class ReplyActivity extends Activity {
@@ -17,5 +18,11 @@ public final class ReplyActivity extends Activity {
         reply.loadUrl(port != 0
             ? "http://127.0.0.1:" + port + "/mobile.html?rows=500"
             : "file:///android_asset/reply.html");
+    }
+
+    @Override protected void onDestroy() {
+        ((ViewGroup) reply.getParent()).removeView(reply);
+        reply.destroy();
+        super.onDestroy();
     }
 }
