@@ -147,12 +147,20 @@ interface Boundary {
   lines: number;
 }
 
-interface History {
-  prefix: string;
-  cuts: Boundary[];
+// A small V8 substring can retain the entire snapshot it came from. Copy
+// short sections before React can memoize a different snapshot per paragraph.
+function section(text: string, start: number, end = text.length) {
+  const value = text.slice(start, end);
+  return value.length * 2 < text.length ? (" " + value).slice(1) : value;
 }
 
-const empty: History = { prefix: "", cuts: [] };
+interface History {
+  prefix: string;
+  lines: number;
+  parts: { text: string; offset: number; lines: number }[];
+}
+
+const empty: History = { prefix: "", lines: 0, parts: [] };
 
 // Only the suffix after a confirmed boundary needs scanning. An edit,
 // a list continuation or a late definition can invalidate a previous cut.
@@ -160,7 +168,7 @@ function advance(text: string, history: History): History {
   const tail = text.slice(history.prefix.length);
   const reference = text.includes("]:") ? text.indexOf("[") : -1;
   if (
-    !text.startsWith(history.prefix) ||
+    text.slice(0, history.prefix.length) !== history.prefix ||
     (reference >= 0 && reference <= history.prefix.length) ||
     (history.prefix &&
       (/\n\r?\n$/.test(history.prefix) ? continuation.test(tail) : !fence.test(tail)))
@@ -176,7 +184,7 @@ function advance(text: string, history: History): History {
       text.indexOf("\n~~~", start) < 0)
   )
     return history;
-  let lines = history.cuts.at(-1)?.lines ?? 0;
+  let lines = history.lines;
   let last: Boundary | undefined;
   let open: string | undefined;
   let blank = false;
@@ -209,7 +217,16 @@ function advance(text: string, history: History): History {
   }
   if (!last) return history;
   // Parse existing history in one pass rather than mounting a component per paragraph.
-  return { prefix: text.slice(0, last.offset), cuts: history.cuts.concat(last) };
+  const offset = history.prefix.length;
+  return {
+    prefix: text.slice(0, last.offset),
+    lines: last.lines,
+    parts: history.parts.concat({
+      text: section(text, offset, last.end),
+      offset,
+      lines: history.lines,
+    }),
+  };
 }
 
 /** Pass the complete Markdown source on each update. Use one React key per reply. */
@@ -254,31 +271,19 @@ function Streaming({ text, components }: { text: string; components: Options["co
   const next = advance(text, history);
   if (next !== history) setHistory(next);
 
-  const parts = useMemo(() => {
-    let offset = 0;
-    let lines = 0;
-    return history.cuts.map((cut, index) => {
-      const part = (
-        <Part
-          key={index}
-          text={history.prefix.slice(offset, cut.end)}
-          offset={offset}
-          lines={lines}
-          components={components}
-        />
-      );
-      ({ offset, lines } = cut);
-      return part;
-    });
-  }, [components, history]);
-  const { offset = 0, lines = 0 } = history.cuts.at(-1) ?? {};
+  const parts = useMemo(
+    () =>
+      history.parts.map((part, index) => <Part key={index} {...part} components={components} />),
+    [history, components],
+  );
+  const offset = history.prefix.length;
   return [
     ...parts,
     <Part
       key={parts.length}
-      text={text.slice(offset)}
+      text={section(text, offset)}
       offset={offset}
-      lines={lines}
+      lines={history.lines}
       components={components}
     />,
   ];

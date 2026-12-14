@@ -81,4 +81,34 @@ export async function measureMarkdown(page) {
       }
     }
   }
+  await measureHeap(page);
+}
+
+// Force GC between batches so temporary allocations do not hide retained snapshots.
+async function measureHeap(page) {
+  const session = await page.context().newCDPSession(page);
+  const sample = async (paragraphs) => {
+    await session.send("HeapProfiler.collectGarbage");
+    const { usedSize } = await session.send("Runtime.getHeapUsage");
+    console.log(JSON.stringify({ paragraphs, heapBytes: usedSize }));
+  };
+  await page.evaluate(() => window.render(["Waiting"], false));
+  await sample(0);
+  for (let start = 0; start < 880; start += 220) {
+    await page.evaluate((start) => {
+      let text = "";
+      for (let i = 0; i < start + 220; i++) {
+        text +=
+          "\n\nCheck " +
+          i +
+          " of this long status report. See the remaining work and answer a question.";
+        if (i >= start) window.markdown(text, true);
+      }
+    }, start);
+    await sample(start + 220);
+  }
+  assert.equal(await page.locator("p").count(), 880);
+  await page.evaluate(() => window.render(["Done"], false));
+  await sample(0);
+  await session.detach();
 }
