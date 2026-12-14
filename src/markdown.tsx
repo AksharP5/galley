@@ -2,9 +2,10 @@
 
 import type { Nodes, Root } from "hast";
 import type { Root as MarkdownRoot } from "mdast";
-import { memo, useMemo, useState } from "react";
+import { cloneElement, isValidElement, memo, useMemo, useState } from "react";
+import type { ComponentProps } from "react";
 import Markdown from "react-markdown";
-import type { Options } from "react-markdown";
+import type { ExtraProps, Options } from "react-markdown";
 
 export type GalleyProps = Omit<Options, "children"> & {
   streaming?: boolean | undefined;
@@ -57,28 +58,40 @@ function literalCode(text: string) {
   return { header, restore };
 }
 
-// Keep earlier DOM text nodes intact while code grows. Break at line ends
-// rather than splitting a grapheme or adding layout boxes around selected text.
-const codeChunk = 2048;
-function splitCode() {
-  return (tree: Root) => {
-    for (const pre of tree.children) {
-      if (pre.type !== "element" || pre.tagName !== "pre") continue;
-      const code = pre.children[0];
-      if (code?.type !== "element" || code.tagName !== "code") continue;
-      const body = code.children[0];
-      if (body?.type !== "text" || body.value.length <= codeChunk) continue;
-      const { value } = body;
-      code.children = [];
-      let start = 0;
-      while (start < value.length) {
-        const newline = value.indexOf("\n", start + codeChunk);
-        const end = newline < 0 ? value.length : newline + 1;
-        code.children.push({ type: "text", value: value.slice(start, end) });
-        start = end;
-      }
-    }
-  };
+// Markdown supplies a trailing newline even while the last line is still changing.
+// Give that line its own text node. Keep complete lines that arrive together in
+// one node, so selecting code survives an append without a React child per token.
+function CodeLines({ text }: { text: string }) {
+  const end = text.lastIndexOf("\n", text.length - 2) + 1;
+  const [cuts, setCuts] = useState<number[]>(() => (end ? [end] : []));
+  const previous = cuts.at(-1) ?? 0;
+  if (end > previous) {
+    // Keep the former last line separate even when a whole batch follows it.
+    const first = text.indexOf("\n", previous) + 1;
+    setCuts(first < end ? [...cuts, first, end] : [...cuts, end]);
+  } else if (end < previous) {
+    setCuts(end ? [end] : []);
+  }
+  const parts = [];
+  let start = 0;
+  for (const cut of cuts) {
+    if (text[cut - 1] !== "\n") continue; // A correction moved this line break.
+    parts.push(text.slice(start, cut));
+    start = cut;
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+function CodeBlock({ node, children, ...props }: ComponentProps<"pre"> & ExtraProps) {
+  if (
+    isValidElement<ComponentProps<"code">>(children) &&
+    children.type === "code" &&
+    typeof children.props.children === "string"
+  ) {
+    children = cloneElement(children, {}, <CodeLines text={children.props.children} />);
+  }
+  return <pre {...props}>{children}</pre>;
 }
 
 const Part = memo(function Part({
@@ -93,17 +106,16 @@ const Part = memo(function Part({
   components: Options["components"];
 }) {
   const code = literalCode(text);
-  const plugins = [];
-  if (components && offset) plugins.push(positions(offset, lines));
-  // Custom highlighters expect one string, even for a very large block.
-  if (!components?.pre && !components?.code && text.length > codeChunk) plugins.push(splitCode);
+
   return (
     <>
       {offset > 0 && "\n"}
       <Markdown
-        components={components}
+        components={
+          components?.pre || components?.code ? components : { ...components, pre: CodeBlock }
+        }
         remarkPlugins={code ? [code.restore] : undefined}
-        rehypePlugins={plugins}
+        rehypePlugins={components && offset ? [positions(offset, lines)] : undefined}
       >
         {code?.header ?? text}
       </Markdown>

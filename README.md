@@ -40,7 +40,7 @@ If you use `react-markdown`, keep your components and options. You can also pass
 ## What changes
 
 - **Prose and lists.** Galley keeps independent sections mounted as the next one grows. A correction, list continuation or late link definition can cause earlier text to be parsed again.
-- **Code.** Galley can append plain code without replacing earlier lines. A custom highlighter still receives the full code string. Reuse your `components` object between renders.
+- **Code.** Galley keeps finished lines of plain code selectable while new lines arrive. A custom highlighter still receives the full code string. Reuse your `components` object between renders.
 - **Completion.** Finishing a stream keeps existing sections mounted so readers can keep their selection. Opening a saved reply parses it once as a complete document.
 - **Plugins and filters.** Options that can affect the entire document use the regular `react-markdown` path. Keep these options if your app depends on them. Galley preserves the parser’s URL handling, HTML rules and source positions.
 
@@ -60,7 +60,7 @@ Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select t
 
 ## Performance
 
-In [Chromium](docs/evaluation.md), 24 updates to a long reply containing a link, a list and code took 17.6 ms with Galley and 224.7 ms with `react-markdown`. Appending to 1,000 lines of code took 54.4 ms and 194.2 ms respectively. These timings measure rendering through layout. Short replies showed little difference. Opening the mixed reply took 1.5 ms longer with Galley.
+In [Chromium](docs/evaluation.md), 24 updates to a long reply containing a link, a list and code took 10.65 ms with Galley and 200.35 ms with `react-markdown`. Appending to 1,000 lines of code took 51.7 ms and 187.7 ms respectively. These timings measure rendering through layout. Short replies showed little difference. Opening 260 paragraphs took 0.85 ms longer with Galley.
 
 Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to repeat the comparison.
 

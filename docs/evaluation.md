@@ -10,14 +10,14 @@ All times are milliseconds. Each column shows `react-markdown` → Galley. The u
 
 | Reply | Open | 24 updates | p95 update | Finish |
 | --- | ---: | ---: | ---: | ---: |
-| Short reply | 0.75 → 0.80 | 13.40 → 11.95 | 0.70 → 0.65 | 0.55 → 0.45 |
-| 260 formatted paragraphs | 13.55 → 13.05 | 207.30 → 16.95 | 9.50 → 0.85 | 7.75 → 0.65 |
-| Link, list and code before those paragraphs | 14.95 → 16.45 | 224.70 → 17.60 | 10.60 → 0.80 | 8.90 → 0.70 |
-| Ten new paragraphs per update | 0.40 → 0.40 | 122.80 → 35.40 | 8.55 → 1.80 | 8.15 → 0.70 |
-| Appending lines inside a 1,000-line fence | 8.95 → 4.55 | 194.20 → 54.40 | 10.45 → 2.35 | 4.20 → 0.40 |
-| Link defined at the very end of a long reply | 13.80 → 14.25 | 217.00 → 15.50 | 10.15 → 0.75 | 9.75 → 10.25 |
+| Short reply | 0.50 → 0.60 | 9.20 → 8.05 | 0.50 → 0.50 | 0.30 → 0.40 |
+| 260 formatted paragraphs | 13.90 → 14.75 | 173.55 → 11.00 | 8.05 → 0.50 | 6.75 → 0.40 |
+| Link, list and code before those paragraphs | 13.10 → 13.20 | 200.35 → 10.65 | 9.45 → 0.50 | 7.70 → 0.35 |
+| Ten new paragraphs per update | 0.55 → 0.55 | 113.20 → 35.85 | 7.90 → 1.70 | 7.95 → 0.65 |
+| Appending lines inside a 1,000-line fence | 8.40 → 4.35 | 187.70 → 51.70 | 10.80 → 2.25 | 3.95 → 0.45 |
+| Link defined at the very end of a long reply | 12.75 → 13.15 | 205.05 → 15.85 | 9.70 → 0.75 | 8.65 → 8.95 |
 
-The biggest savings came from skipping work on text that was already on screen. Opening mixed content cost 1.5 ms more. A late link definition changed the meaning of an earlier paragraph, so Galley parsed the full reply again and took 0.5 ms longer to finish. Small differences can change across runs. The code case uses plain text without a syntax highlighter.
+The biggest savings came from skipping work on text that was already on screen. Opening 260 paragraphs cost 0.85 ms more. A late link definition changed the meaning of an earlier paragraph, so Galley parsed the full reply again and took 0.3 ms longer to finish. Small differences can change across runs. The code case uses plain text without a syntax highlighter.
 
 Each cell is the median of four pairs, alternating which renderer ran first after one warm-up per renderer. The p95 is the second slowest update in each reply. The runner used four AMD EPYC virtual CPUs, 8 GB RAM, Debian 13, headless Chromium 154 at 760 × 720, Bun 1.4.4 and the versions in [bun.lock](../bun.lock).
 

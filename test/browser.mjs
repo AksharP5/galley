@@ -145,14 +145,16 @@ try {
 
   const fence = await page.evaluate(() => {
     const opening = "See [the diff](/diff).\n\n- Review\n- Apply\n\n```ts\n";
-    const source = "const value = cache.get(id);\n".repeat(260);
+    const first = "const value = cache.get(id);\n";
+    const source = first.repeat(260);
     const tail = "if (value < 3) return;\n";
     window.render(["Waiting"], false);
     window.markdown("", false);
-    window.markdown(opening + source, true);
+    window.markdown(opening + first, true);
     const code = document.querySelector("code");
     const selection = getSelection();
     selection.setBaseAndExtent(code.firstChild, 6, code.firstChild, 11);
+    window.markdown(opening + source, true);
     window.markdown(opening + source + tail, true);
     window.markdown(opening + source + tail + "```\n", true);
     window.markdown(opening + source + tail + "```\n\nDone.", false);
