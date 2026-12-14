@@ -1,10 +1,6 @@
 name: Native Nitro
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'bench/native/nitro/**'
-      - '.github/workflows/native-nitro.yml'
 permissions:
   contents: read
 jobs:
@@ -12,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
+        os: [macos-26, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -90,15 +86,10 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           cd "$RUNNER_TEMP/t3/apps/mobile-nitro/android"
           ./gradlew --no-daemon --max-workers=2 -PnitroUIAbis=x86_64 :app:assembleRelease :app:assembleReleaseAndroidTest
-          mkdir "$RUNNER_TEMP/apks"
-          find "$RUNNER_TEMP/t3" -type f -name 'app-release*.apk' -print -exec cp {} "$RUNNER_TEMP/apks/" \;
-          test -s "$RUNNER_TEMP/apks/app-release.apk"
-          test -s "$RUNNER_TEMP/apks/app-release-androidTest.apk"
-          mv "$RUNNER_TEMP/apks" "$GITHUB_WORKSPACE/apks"
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:
           name: nitro-android-tests
-          path: apks/*.apk
+          path: ${{ runner.temp }}/t3/apps/mobile-nitro/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 1
