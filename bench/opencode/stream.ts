@@ -149,6 +149,15 @@ assert(sawMarkdown, "List, table and code did not render during the stream");
 assert(inputLag > 0, "Typing did not appear while streaming");
 const used = process.cpuUsage(streamCPU);
 const elapsed = now() - streamStart;
+// End a reply while text is queued. Late deltas must not overwrite the final replacement.
+for (let i = 0; i < 3; i++) {
+  app.events.emit({
+    type: "session.text.delta",
+    id: "evt_pending_" + i,
+    created: 790 + i,
+    data: { sessionID, assistantMessageID, ordinal: 0, delta: " draft" },
+  });
+}
 const completion = now();
 text += "\n\n**All checks complete**";
 app.events.emit({

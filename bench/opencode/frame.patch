@@ -1,0 +1,65 @@
+--- a/src/context/client.tsx
++++ b/src/context/client.tsx
+@@ -1 +1,2 @@
++import { useRenderer } from "@opentui/solid"
+ import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client"
+@@ -37,3 +38,18 @@
+
++    const renderer = useRenderer()
+     const connection = createClientConnection(api, {
++      requestFrame(paint) {
++        const handle = renderer.requestAnimationFrame(() => {
++          clearTimeout(timer)
++          paint()
++        })
++        const timer = setTimeout(() => {
++          renderer.cancelAnimationFrame(handle)
++          paint()
++        }, 25)
++        return () => {
++          clearTimeout(timer)
++          renderer.cancelAnimationFrame(handle)
++        }
++      },
+       reconnectDelay: props.reconnectDelay,
+--- a/client/src/solid/connection.ts
++++ b/client/src/solid/connection.ts
+@@ -1 +1,2 @@
++import { createStream } from "@aksharp5/galley"
+ import { batch, onCleanup } from "solid-js"
+@@ -18,2 +19,3 @@
+   readonly onEvent: (event: OpenCodeEvent) => void
++  readonly requestFrame?: (paint: () => void) => () => void
+   readonly flushInterval?: number
+@@ -52,3 +54,2 @@
+   let pending: OpenCodeEvent[] = []
+-  let flushTimer: ReturnType<typeof setTimeout> | undefined
+   let stream: AbortController | undefined
+@@ -66,11 +67,15 @@
+
++  const gate = createStream<void>(() => {
++    const events = pending
++    pending = []
++    batch(() => events.forEach(options.onEvent))
++  }, options.requestFrame ?? ((paint) => {
++    const timer = setTimeout(paint, options.flushInterval ?? 10)
++    return () => clearTimeout(timer)
++  }))
++
+   function publish(event: OpenCodeEvent) {
+     pending.push(event)
+-    if (flushTimer) return
+-    flushTimer = setTimeout(() => {
+-      flushTimer = undefined
+-      const events = pending
+-      pending = []
+-      batch(() => events.forEach(options.onEvent))
+-    }, options.flushInterval ?? 10)
++    if (event.type === "session.text.delta") gate.push()
++    else gate.finish()
+   }
+@@ -247,3 +252,3 @@
+     abort.abort()
+-    if (flushTimer) clearTimeout(flushTimer)
++    gate.cancel()
+     pending = []
