@@ -201,6 +201,7 @@ try {
     const pasted = "\ufeffA | B\n--- | ---\n1 | 2\n3 | 4";
     const row = first + "\n\nA | B\n--- | ---:\nX | ~~old~~";
     const table = row + "\nY\\|Z | `new`";
+    const pastedRows = first + "\n\n| A | B |\n|---|---:|\n| x | **two** |\n| y | `code` |";
     const list = table + "\n\n- [x] Complete\n- [ ] Check";
     const numbered = first + "\r\n\r\nSteps\r\n\r\n3. Read\r\n4. Edit";
     const note = "[^a]: A note.\n\n    More detail.\n\nRead this first.\n\nThen this.";
@@ -208,6 +209,8 @@ try {
       note, note + "\n\nSee [^a].", note,
       "Ready\n- check", "Ready\n- ",
       pasted, pasted.replace("2", "2:"), first,
+      pastedRows, pastedRows + "\n|", pastedRows + "\n| z | new |",
+      pastedRows.replace("**two**", "x\\|y"),
       row, table, table + " value", table.replace("---:", ":---"),
       table + "\n[bad](javascript:alert) | Z", table + "\n[good](/new) | Z",
       table + "\n## Heading", list, list + " **more**", list + "\n- [x] Done",

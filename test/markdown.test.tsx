@@ -165,6 +165,36 @@ test("GFM handles tables, autolinks, saved replies and custom pipelines", () => 
   );
 });
 
+test("pasted rows preserve every cell, inline style and source range for host components", () => {
+  const components: Components = {
+    ul: ({ node, children }) => <ul data-tree={JSON.stringify(node)}>{children}</ul>,
+    table: ({ node, children }) => <table data-tree={JSON.stringify(node)}>{children}</table>,
+  };
+  for (const rows of [
+    "- One\n- Two\n- **Third** item with `code`",
+    "- One\n- <!--\n- **Visible** item",
+    "| A | B |\n|---|---:|\n| x | **two** |\n| 低 | `value` |",
+    "| A | B |\n|---|---:|\n|",
+    "\ufeffA | B\n--- | ---\n1 | 2\n3 | 4",
+  ]) {
+    const text = "Intro.\n\n## Results\n\n" + rows;
+    const expected = renderToStaticMarkup(
+      <Markdown components={components} remarkPlugins={[remarkGfm]}>
+        {text}
+      </Markdown>,
+    );
+    for (const streaming of [true, false]) {
+      expect(
+        renderToStaticMarkup(
+          <Gfm streaming={streaming} components={components}>
+            {text}
+          </Gfm>,
+        ),
+      ).toBe(expected);
+    }
+  }
+});
+
 test("host components recognize lists and tables nested inside a quote", () => {
   const Table: Components["table"] = ({ children }) => <table>{children}</table>;
   const components: Components = {

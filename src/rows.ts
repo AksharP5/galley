@@ -120,7 +120,8 @@ const marker = /^(?:[-+*]|\d{1,9}[.)])[ \t]/m;
 
 // Keep only the active list or table. Reparse its last line because the next
 // token can change the item, end the block or turn a tight list into a loose one.
-export function createRowParser(plugins: Plugins) {
+export function createRowParser(gfm: Plugins, standard: Plugins) {
+  const plugins = gfm.length ? gfm : standard;
   let saved: Saved | undefined;
   return function parseRows(
     text: string | undefined,
@@ -133,7 +134,7 @@ export function createRowParser(plugins: Plugins) {
       !text?.includes("\n") ||
       text.includes("]:") ||
       text.includes("\ufeff") ||
-      !(marker.test(text) || (plugins.length && text.includes("|")))
+      !(marker.test(text) || (gfm.length && text.includes("|")))
     ) {
       saved = undefined;
       return;

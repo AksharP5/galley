@@ -7,7 +7,7 @@ import Markdown from "react-markdown";
 import type { Options } from "react-markdown";
 import { CodeBlock, Paragraph } from "./elements.js";
 import { createGroups } from "./groups.js";
-import { proseParser } from "./prose.js";
+import { documentParser } from "./prose.js";
 import { createRowParser, RowContainer, shift, wrapRows } from "./rows.js";
 import type { Plugins } from "./rows.js";
 
@@ -151,6 +151,9 @@ function resolveLinks(text: string, parts: Section[], plugins: Plugins): Resolve
   };
 }
 
+const plain = documentParser(false);
+const positioned = documentParser(true);
+
 function useRenderer(plugins: Plugins, components: Options["components"]) {
   // Existing row elements can only be reused with the same component mappings.
   return useMemo(() => {
@@ -177,8 +180,7 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
       prepare: () => prepare,
       customCode,
       positions: Boolean(components),
-      paragraphs: proseParser(Boolean(components)),
-      parseRows: createRowParser(plugins),
+      parseRows: createRowParser(plugins, positioned),
       components: {
         "galley-p": Paragraph,
         "galley-pre": CodeBlock,
@@ -193,6 +195,12 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
 
 const gfmSyntax = /[~:@&|\\\[]|www\./i;
 
+function parserFor(text: string, plugins: Plugins, positions: boolean) {
+  // Escapes and character references can introduce autolink punctuation.
+  if (plugins.length && gfmSyntax.test(text)) return plugins;
+  return positions ? positioned : plain;
+}
+
 const Part = memo(function Part({
   text,
   offset,
@@ -205,12 +213,9 @@ const Part = memo(function Part({
   const rows = parseRows(linked || code ? undefined : text, offset, lines);
   let source = linked ?? rows;
   if (!source) {
-    // GFM needs a table delimiter, task, footnote, strike or autolink.
-    // Escapes and character references can introduce autolink punctuation.
-    const gfm = !code && plugins.length && gfmSyntax.test(text) ? plugins : undefined;
     source = {
       children: code?.header ?? text,
-      remarkPlugins: code ? [code.restore] : gfm ?? renderer.paragraphs,
+      remarkPlugins: code ? [code.restore] : parserFor(text, plugins, renderer.positions),
       rehypePlugins:
         !code || (renderer.positions && offset) ? [sectionTree(offset, lines)] : undefined,
     };
@@ -394,7 +399,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
 }
 
 export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[number]) {
-  const plugins = gfm ? [gfm] : [];
+  const plugins = gfm ? documentParser(true, [gfm]) : [];
   return memo(function Galley({
     content,
     children,
@@ -410,7 +415,6 @@ export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[numbe
     // Only the unconfigured GFM preset has known section boundaries.
     // Other plugins and filters can observe the whole document.
     if (
-      !hasStreamed ||
       (remarkPlugins?.length && (remarkPlugins.length !== 1 || remarkPlugins[0] !== gfm)) ||
       rehypePlugins?.length ||
       Object.values(options).some((value) => value != null)
@@ -429,6 +433,15 @@ export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[numbe
           {...options}
         >
           {text}
+        </Markdown>
+      );
+    }
+    if (!hasStreamed) {
+      const code = literalCode(text, Boolean(components));
+      const parser = code ? [code.restore] : parserFor(text, plugins, Boolean(components));
+      return (
+        <Markdown components={components} remarkPlugins={parser}>
+          {code?.header ?? text}
         </Markdown>
       );
     }
