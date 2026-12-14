@@ -52,6 +52,14 @@ final class ReplyTests: XCTestCase {
           }
         }
         XCTAssertFalse(seen.contains("Calculating"))
+        for _ in 0..<80 {
+          table = []
+          let edit = windows.map { visibleText($0, in: $0) }.joined(separator: " ")
+          if edit.contains("Updated") && table.count == 2 { break }
+          try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(table.compactMap { $0.accessibilityLabel },
+          ["Period, Seconds", "Ten minutes, 600"], "Quoted rows: \(table.count)")
         try await measureReplies {
           windows.map { self.visibleText($0, in: $0) }.joined(separator: " ")
         }

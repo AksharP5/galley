@@ -46,7 +46,7 @@ jobs:
           git fetch --depth 1 https://github.com/pingdotgg/t3code.git c8b2e126fbcabd88aa26b50be19c0862c929029b
           git checkout --detach FETCH_HEAD
           if [[ "${{ matrix.variant }}" == accessible ]]; then
-            git fetch --depth 1 https://github.com/AksharP5/t3code.git b461ee21b982594f2cff41c69d3892abee228307
+            git fetch --depth 1 https://github.com/AksharP5/t3code.git d899248d9bca322d193e5f03088f2ea6e7bd386c
             git checkout FETCH_HEAD -- apps/mobile-nitro/Modules/T3Markdown
             git diff --cached --stat
           fi
