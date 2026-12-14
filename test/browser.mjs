@@ -44,6 +44,17 @@ try {
   assert.equal(results.busy, "false");
   assert.equal(results.replaced, "Replacement");
 
+  const selection = await page.evaluate(() => {
+    const blocks = Array.from({ length: 36 }, (_, i) => "Paragraph " + i);
+    window.batch(blocks.slice(0, 20), true);
+    const items = document.querySelectorAll("p");
+    getSelection().setBaseAndExtent(items[15].firstChild, 0, items[16].firstChild, 12);
+    window.batch(blocks, true);
+    window.batch(blocks, false);
+    return getSelection().toString();
+  });
+  assert.match(selection, /^Paragraph 15\s+Paragraph 16$/);
+
   await page.addStyleTag({ path: resolve("src/lines.css") });
   const code = await page.evaluate(() => {
     const lines = Array.from({ length: 35 }, (_, i) => "const x" + i + " = " + i);

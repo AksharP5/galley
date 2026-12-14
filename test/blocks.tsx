@@ -7,12 +7,18 @@ const Reply = createBlockRenderer<string, string>((text, language, stable) => (
     {text}
   </p>
 ));
+const Batch = createBlockRenderer<string, undefined>((text) => <p>{text}</p>, "batch");
 const Code = createBlockRenderer<string, undefined>(
   (text) => <span className="line">{text}</span>,
   "lines",
 );
 const root = createRoot(document.querySelector("main")!);
 Object.assign(window, {
+  batch(blocks: string[], streaming: boolean) {
+    flushSync(() =>
+      root.render(<Batch blocks={blocks} context={undefined} streaming={streaming} />),
+    );
+  },
   code(lines: string[], native = false) {
     flushSync(() =>
       root.render(

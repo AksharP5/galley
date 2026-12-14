@@ -34,6 +34,7 @@ const Reply = createBlockRenderer<string, "light" | "dark">(
 ```
 
 - Keep the array and its values immutable. Galley compares each group of 16 blocks by value with `Object.is`. A changed group reruns its render callback. Stable groups keep their React children. The default block layout adds no wrapper elements.
+- On the web, pass `"batch"` as the second argument to share an entrance transition across blocks that arrive together. A group first mounted with 16 settled blocks gets a `div[data-galley-batch]`. Growing groups keep their original DOM as they fill. Check direct-child styles and margins before enabling this mode.
 - Block positions identify content within one reply. Use a keyed list for reorderable tool cards. Put changing render options in `context` and reuse it while the options stay the same.
 - During streaming, only the last block gets `stable=false`. This flag is a cache hint. A correction can replace earlier blocks. Read the actual message status for permissions, controls and completion.
 - A blank line can occur inside a fence or a list. A later reference can change an earlier link. When the parser cannot guarantee independent blocks, pass `[message.text]`. Keep the host's URL rules, sanitizer and extensions.
