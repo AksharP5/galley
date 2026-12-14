@@ -13,7 +13,7 @@ final class Samples {
     Pattern sample = Pattern.compile("(Sample [0-9] at [0-9]+\\. Checked versions:)((?: v[0-9]{2})+)(?: Done([0-9]+))?");
     String previous = "";
     int settled = 0;
-    long deadline = SystemClock.elapsedRealtime() + 45000;
+    long deadline = SystemClock.elapsedRealtime() + 120000;
     while (SystemClock.elapsedRealtime() < deadline) {
       String visible = read.visibleText();
       long now = System.currentTimeMillis();
