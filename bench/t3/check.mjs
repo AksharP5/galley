@@ -327,8 +327,47 @@ async function prose(browser, build) {
   return { geometry, selected, trees };
 }
 
+async function finishWhileScrolling(browser, follow) {
+  const { page, errors } = await open(browser, "galley", 2000);
+  const prefix = Array.from({ length: 260 }, (_, i) => "Paragraph " + i + ".").join("\n\n");
+  await page.evaluate((text) => window.push(text), prefix);
+  await page.getByText("Paragraph 259.", { exact: true }).waitFor();
+  await atEnd(page);
+  if (!follow) {
+    await page.mouse.move(450, 360);
+    await page.mouse.wheel(0, -460);
+    await page.waitForFunction(() => !window.list().getState().isFollowingEnd);
+    await page.waitForTimeout(350);
+  }
+  const anchor = page.getByText("Paragraph 243.", { exact: true });
+  const before = (await anchor.boundingBox()).y;
+  await page.evaluate(async (text) => {
+    for (let i = 0; i < 6; i++) {
+      window.push(text += "\n\nUpdate " + i);
+      await new Promise((resolve) => setTimeout(resolve, 65));
+    }
+    window.finish(text + "\n\n## Complete");
+  }, prefix);
+  await page.getByRole("heading", { name: "Complete" }).waitFor();
+  await settle(page);
+  if (follow) {
+    const gap = await page.evaluate(() => {
+      const el = window.list().getScrollableNode();
+      return el.scrollHeight - el.scrollTop - el.clientHeight;
+    });
+    assert.ok(gap <= 1, "Completion left " + gap + "px below the viewport");
+  } else {
+    await page.waitForTimeout(450);
+    assert.ok(Math.abs((await anchor.boundingBox()).y - before) <= 1, "Completion moved the reader");
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 const browser = await launch();
 try {
+  await finishWhileScrolling(browser, true);
+  await finishWhileScrolling(browser, false);
   const baseline = await prose(browser, "control");
   assert.deepEqual(await prose(browser, "galley"), baseline);
   const original = await check(browser, "control");

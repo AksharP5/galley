@@ -259,17 +259,33 @@ index ce94028b..9a3789cb 100644
      ),
    );
 diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
-index f9c79183..16d91861 100644
+index f9c79183..5d6d386c 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.tsx
-@@ -1826,4 +1826,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1330,4 +1330,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
+         ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
+         : TIMELINE_MAINTAIN_SCROLL_AT_END;
++  // Legend can replay an earlier smooth pin after the run has ended. Supersede
++  // it only for a reader who was already following this thread.
++  const smoothThread = useRef<string | null>(null);
++  useLayoutEffect(() => {
++    const previous = smoothThread.current;
++    smoothThread.current =
++      maintainScrollAtEnd === TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH ? listIdentityKey : null;
++    if (isWorking || previous !== listIdentityKey || !maintainScrollAtEnd || findActive) return;
++    const list = listRef.current;
++    if (list?.getState().isFollowingEnd) void list.scrollToEnd({ animated: false });
++  }, [findActive, isWorking, listIdentityKey, listRef, maintainScrollAtEnd]);
+   // Legend animates every end pin of an animated list and queues resize pins behind a running
+   // smooth scroll, so narrowing the timeline or shrinking its height pushes the live end away.
+@@ -1826,4 +1837,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
    }
 
 +  const estimatedItemSize = 90;
 +  const startAtEnd = !findActive && citationRequest === null && rememberedPosition?.atEnd !== false;
    return (
      <TooltipProvider>
-@@ -1859,7 +1861,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1859,7 +1872,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                getItemType={getItemType}
                renderItem={renderItem}
 -              estimatedItemSize={90}

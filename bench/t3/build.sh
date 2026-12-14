@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-revision=301fdf76d54de87c1e4e7d3b3bee72264146c1d6
+revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
 : "${T3:?Set T3 to a new empty directory}"
 cd "$T3"
 [[ -z $(ls -A) ]] || { echo "Use an empty directory for the temporary clone" >&2; exit 1; }
