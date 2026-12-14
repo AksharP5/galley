@@ -1,8 +1,8 @@
 # Galley
 
-Galley renders streaming Markdown in React. When a new word arrives, it reuses the finished parts of the reply and parses the part that changed.
+Galley renders streaming AI replies in React. If the model adds one word after a long code example, Galley keeps the example on screen and parses the new text.
 
-Already using the synchronous `react-markdown` component? Change the default import and keep your JSX. Keep importing types and plugins from their original packages.
+Already using the synchronous `react-markdown` component? Change the default import and keep your JSX.
 
 ```tsx
 import Markdown from "@aksharp5/galley/markdown";
@@ -10,7 +10,7 @@ import Markdown from "@aksharp5/galley/markdown";
 <Markdown key={message.id}>{message.text}</Markdown>
 ```
 
-Pass the **full reply so far** on each update. Streaming is on by default. Your app keeps control of scrolling, tool calls, approvals and message history.
+Pass the **full reply so far** on each update. Give each message a stable key. Your app keeps control of scrolling, tool calls, approvals and message history.
 
 ## Install
 
@@ -39,11 +39,11 @@ import Markdown from "@aksharp5/galley/gfm";
 <Markdown key={message.id}>{message.text}</Markdown>
 ```
 
-This entry enables `remark-gfm`. You can keep an existing `remarkPlugins={[remarkGfm]}` prop. Custom plugin options, extra plugins and document filters keep using the full parser. Footnotes share one footer across the reply.
+This entry enables `remark-gfm`. You can keep an existing `remarkPlugins={[remarkGfm]}` prop. Keep importing types and plugins from their original packages.
 
 ## Live and saved replies
 
-If you know which reply is live, pass `streaming` so saved replies open as complete documents. Set it to `false` on completion or cancellation. The named export and `content` prop work too.
+Streaming is on by default. Pass `streaming={false}` for saved replies so each opens as a single document. When a live reply finishes or stops, switch to `false` with the final text. The finished sections stay mounted.
 
 ```tsx
 import { Galley } from "@aksharp5/galley/markdown";
@@ -56,12 +56,18 @@ import { Galley } from "@aksharp5/galley/markdown";
 />
 ```
 
-## What changes
+## How it works
 
-- **Prose and lists.** The default paragraph keeps selected text when new words arrive after it. Galley reuses completed items in tight lists with one line per item. When a late definition changes an earlier link, Galley resolves the whole reply and keeps unaffected paragraphs mounted.
-- **Code.** Galley keeps finished lines of plain code selectable while new lines arrive. A custom highlighter still receives the full code string. If you provide your own `p`, `pre` or `code`, that component controls selection. Reuse your `components` object between renders.
-- **History.** With stable props, unchanged replies skip rendering when the parent updates. Finishing a stream keeps existing sections mounted so readers can keep their selection.
-- **Plugins and filters.** Options that can affect the entire document use the regular `react-markdown` path. Keep these options if your app depends on them. Galley preserves the parser’s URL handling, HTML rules and source positions.
+Galley finds places where the reply can safely split. React reuses the finished sections as the last one grows. If the model edits an earlier section, Galley goes back to the last unchanged boundary.
+
+| What arrives | What Galley does |
+| --- | --- |
+| More prose or code | Updates the changed text. Readers can keep a selection in the unchanged part. |
+| Another list item or table row | Reuses earlier rows in simple tables and tight lists with one line per item. Reparses the last row in case it changed. |
+| A late link or footnote definition | Resolves sections with references together. Unrelated paragraphs stay mounted and footnotes share one footer. |
+| Custom plugins, filters or URL rules | Passes the complete document to `react-markdown` so your options see the same input. |
+
+Reuse your `components` object between renders. Custom components receive the original source positions. If you supply your own paragraph or code renderer, it controls selection inside it. A highlighter still receives the complete code string.
 
 Already have a parser? [Use your own renderer](docs/rendering.md) to reuse blocks or highlighted lines. If updates arrive faster than the display can show them, [schedule full snapshots](docs/rendering.md#optional-frame-scheduling). Skip that step when your app already batches updates.
 
@@ -79,7 +85,9 @@ Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select t
 
 ## Performance
 
-In [Chromium](docs/evaluation.md), 24 updates to a reply with a link, a list, code and 260 paragraphs took 15.10 ms with Galley and 189.40 ms with `react-markdown`. This measures rendering through layout. Short replies save less time. Some long replies take longer to open, and keeping completed sections mounted uses memory.
+In a [Chromium test](docs/evaluation.md), 24 updates to a long reply with a link, a list and code took **14 ms** with Galley and **216 ms** with `react-markdown`. The same test on a short paragraph took 9.5 and 11.7 ms. These totals cover rendering through layout. Your app still pays for painting, highlighting and any work it does on each update.
+
+Keeping sections mounted costs memory. With 880 streamed paragraphs, the test page used 5.82 MB of JavaScript heap with Galley and 4.66 MB with `react-markdown`.
 
 Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to repeat the comparison.
 

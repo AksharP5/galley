@@ -58,7 +58,12 @@ reply.push("The result");
 reply.finish("The result is ready.");
 ```
 
-Use one stream per independently replaceable value. The first push after idle renders immediately. Further pushes before a frame replace the pending snapshot. After a quiet frame the scheduler stops. `finish(value)` cancels any pending frame and delivers the final snapshot synchronously. `cancel()` discards pending work on unmount or interruption. A host can pass its own frame function as the second argument. It must request a future callback and return its cancellation function.
+Use one stream per independently replaceable value. The first push after idle renders immediately. Further pushes before a frame replace the pending snapshot. After a quiet frame the scheduler stops.
+
+- When a reply completes or the reader presses **Stop**, call `finish(received)` with all the text received so far. It cancels the pending frame and delivers that text synchronously, even in a background tab.
+- When the view unmounts, call `cancel()` to discard the pending snapshot.
+
+A host can pass its own frame function as the second argument. It must request a future callback and return its cancellation function.
 
 Keep every raw delta in the source of truth. Send only full display snapshots to Galley. Deliver errors, approvals, tool events and completion directly, even while display frames are suspended. Search and copy should read the authoritative source. Skip scheduling when the host already batches updates.
 

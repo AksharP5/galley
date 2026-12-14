@@ -1,53 +1,62 @@
 # Measuring streaming Markdown
 
-Run `bun run test:browser --measure` after `bun install --frozen-lockfile`. Set `CHROMIUM` if your executable is outside `/usr/bin/chromium`.
+Galley saves the most work when readers can still see the same code, paragraphs or table rows while the reply grows. If only your saved messages render too often, try React’s `memo` first.
 
-The [browser test](../test/measure.mjs) sends the same Markdown to Galley and `react-markdown` in a production React build. It checks that the final HTML matches. Timing starts when React receives an update and ends after layout and scrolling. It excludes paint, networking, the two animation frames between updates and the rest of the app.
+```sh
+bun install --frozen-lockfile
+bun run test:browser --measure
+```
+
+Set `CHROMIUM` if the executable is outside `/usr/bin/chromium`. The [browser test](../test/measure.mjs) renders the same text with both components in one production React bundle, checks that the final HTML matches and prints a JSON record per trial. Both receive every update. Neither uses Galley’s frame scheduler.
 
 ## Results
 
-Each cell shows milliseconds for `react-markdown` → Galley. **24 updates** is total rendering work across the stream. It excludes the initial open and final update. **p95** is the second slowest of the 24 updates.
+Each cell shows **`react-markdown` → Galley** in milliseconds. Timing begins when React receives the text and ends after layout and scrolling. It excludes network time, paint, the rest of the app and the two animation frames between updates.
+
+**Open** mounts the initial text. **24 updates** adds up the work while the reply grows. **p95** is the second slowest of those updates. **Finish** adds the last text and sets `streaming={false}`.
 
 | Reply | Open | 24 updates | p95 update | Finish |
 | --- | ---: | ---: | ---: | ---: |
-| One plain paragraph | 0.70 → 0.80 | 17.05 → 14.85 | 0.80 → 0.70 | 0.70 → 0.60 |
-| One formatted paragraph and a short reply | 1.00 → 1.10 | 19.20 → 13.60 | 1.00 → 0.70 | 0.75 → 0.60 |
-| One 13,600-character paragraph | 2.35 → 1.55 | 52.85 → 36.95 | 2.40 → 1.80 | 2.15 → 1.45 |
-| 260 formatted paragraphs | 11.45 → 12.85 | 195.20 → 17.60 | 10.90 → 0.90 | 7.65 → 0.70 |
-| Same 260 paragraphs with Windows line endings | 12.25 → 11.10 | 163.50 → 15.05 | 8.00 → 0.70 | 6.55 → 0.60 |
-| Link, list and code before 260 paragraphs | 11.65 → 13.20 | 189.40 → 15.10 | 9.25 → 0.70 | 8.00 → 0.60 |
-| TypeScript generic before 260 paragraphs | 11.45 → 13.05 | 178.20 → 17.10 | 8.65 → 0.85 | 7.10 → 0.70 |
-| Mapped type in a fence before 260 paragraphs | 11.90 → 12.30 | 182.20 → 15.95 | 9.00 → 0.80 | 7.45 → 0.70 |
-| GFM table and tasks before 260 paragraphs | 16.70 → 18.35 | 308.70 → 22.60 | 13.75 → 1.10 | 12.65 → 1.00 |
-| List growing from 320 to 344 items | 18.55 → 19.40 | 297.65 → 116.65 | 14.25 → 5.25 | 12.30 → 4.55 |
-| Ten new paragraphs per update | 0.70 → 0.65 | 117.25 → 40.65 | 10.05 → 2.00 | 7.90 → 0.85 |
-| Appending lines inside a 1,000-line fence | 7.70 → 3.80 | 153.25 → 50.00 | 7.45 → 2.25 | 3.15 → 0.65 |
-| Link defined at the end of a long reply | 11.65 → 12.75 | 196.00 → 16.15 | 9.70 → 0.80 | 8.70 → 9.10 |
-| One live reply below 40 saved replies | 3.10 → 4.30 | 52.80 → 14.65 | 2.50 → 0.70 | 2.15 → 0.60 |
+| One plain paragraph | 0.50 → 0.50 | 11.70 → 9.50 | 0.60 → 0.50 | 0.40 → 0.30 |
+| Short GFM reply with custom paragraphs | 0.50 → 0.40 | 14.05 → 9.05 | 0.70 → 0.55 | 0.55 → 0.40 |
+| One formatted paragraph and a short reply | 0.65 → 0.65 | 13.30 → 9.95 | 0.70 → 0.55 | 0.50 → 0.35 |
+| One 13,600-character paragraph | 3.60 → 1.80 | 65.80 → 25.75 | 2.95 → 1.20 | 2.60 → 1.10 |
+| 260 formatted paragraphs | 13.80 → 9.40 | 202.55 → 15.45 | 10.10 → 0.70 | 7.60 → 0.70 |
+| Same 260 paragraphs with Windows line endings | 13.50 → 9.20 | 190.80 → 14.85 | 8.45 → 0.70 | 7.65 → 0.70 |
+| Link, list and code before 260 paragraphs | 14.70 → 9.95 | 216.05 → 14.15 | 9.80 → 0.70 | 8.70 → 0.55 |
+| TypeScript generic before 260 paragraphs | 14.45 → 9.45 | 201.90 → 13.20 | 9.50 → 0.70 | 8.05 → 0.60 |
+| Mapped type in a fence before 260 paragraphs | 14.10 → 9.60 | 206.55 → 14.20 | 9.45 → 0.70 | 8.10 → 0.50 |
+| GFM table and tasks before 260 paragraphs | 21.50 → 10.60 | 355.05 → 11.95 | 16.75 → 0.60 | 14.10 → 0.40 |
+| GFM table growing from 190 to 214 rows | 18.05 → 10.60 | 340.75 → 37.50 | 16.20 → 1.75 | 13.45 → 0.40 |
+| List growing from 320 to 344 items | 23.90 → 15.40 | 335.15 → 32.55 | 15.50 → 1.50 | 14.25 → 0.85 |
+| Ten new paragraphs per update | 0.55 → 0.60 | 125.70 → 29.45 | 8.90 → 1.40 | 8.30 → 0.70 |
+| Appending lines inside a 1,000-line fence | 9.55 → 4.40 | 194.40 → 54.30 | 10.30 → 2.45 | 4.20 → 0.50 |
+| Link defined at the end of a long reply | 14.95 → 9.80 | 222.95 → 15.45 | 10.95 → 0.70 | 9.50 → 1.45 |
+| More text after a late link definition | 13.65 → 9.20 | 227.65 → 16.65 | 10.50 → 0.80 | 8.85 → 0.70 |
+| Second footnote reference after 260 paragraphs | 20.45 → 10.05 | 373.25 → 33.00 | 17.30 → 1.55 | 14.85 → 1.25 |
+| One live reply below 40 saved replies | 3.80 → 2.30 | 60.80 → 11.60 | 2.75 → 0.60 | 2.45 → 0.50 |
 
-Long replies benefit most when new text leaves the earlier sections alone. In the GFM case both renderers use `remark-gfm`. The code case uses plain text without a highlighter. No test batches or drops updates.
+Both GFM renderers use `remark-gfm`. The code example has no highlighter. In the history test, wrapping `react-markdown` in `memo` cut the 24 updates from 60.80 to 12.95 ms, close to Galley’s 11.60 ms. Finish took 0.40 ms with `memo` and 0.50 ms with Galley. Both need stable props to skip work.
 
-- **Opening a reply.** Galley does extra work to find safe boundaries. In a separate check of 48 mounts per renderer, opening the formatted prose took 11.1 → 11.5 ms and the GFM example took 17.0 → 17.3 ms. Use `streaming={false}` for saved replies to skip this work.
-- **Finishing a reply.** A late link definition can change text anywhere in the document. Resolving it took 8.70 → 9.10 ms in this run.
-- **Saved history.** Wrapping `react-markdown` in React’s `memo` brought the 40-reply update total down to 16.40 ms. Galley took 14.65 ms. Try `memo` first if the only problem is unchanged messages rendering again. Both approaches need stable props.
+The table shows medians from two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each ran four rounds after a warm-up, reversing the order each round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The command above runs four measured rounds on one machine. Differences of a few tenths of a millisecond vary between runs.
 
-Each cell is the median of eight measurements on two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each machine ran four rounds after a warm-up, reversing the order every round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The checked-in command runs four measured rounds on one machine.
+## Opening a reply and keeping it in memory
+
+In a separate check of 96 mounts per renderer, opening 260 formatted paragraphs took 13.60 → 9.05 ms. Opening the same text after a GFM table and tasks took 21.70 → 10.10 ms. These figures start with the JavaScript already loaded. Use `streaming={false}` to open saved replies as single documents.
+
+Galley keeps React components for settled sections. After 880 plain paragraphs arrived one at a time, the page used **4.66 → 5.82 MB** of JavaScript heap. After replacing the reply, usage fell to about **4.00 → 3.86 MB**. These samples include the page’s JavaScript baseline, exclude native DOM and GPU memory and depend on the browser and build.
+
+The browser command samples Galley’s heap after garbage collection every 220 paragraphs. It also checks a stream with 120 link definitions. For the comparison above we used a fresh page per renderer, kept the same bundle and called the same render function with each baseline flag.
 
 ## Changes from the previous build
 
-We also included [Galley 78ad803](https://github.com/AksharP5/galley/commit/78ad8038b5e426cf4fecce03d78f405df44c8b30) in the same production bundle. To compare revisions, run the same workloads with a separate import of the earlier Markdown component. Give it the same props and `remark-gfm` for the GFM case.
+We included [Galley 1c7bdb4](https://github.com/AksharP5/galley/commit/1c7bdb4d7e2f8a6751aa2d8606185edea3623b7e) in the timed bundle. To compare revisions, import the earlier Markdown and GFM components alongside the new ones and give both the same props.
 
-Across 24 updates, formatted prose fell from 22.65 to 17.60 ms, the mapped type example from 188.75 to 15.95 ms, GFM from 309.05 to 22.60 ms and the list from 305.20 to 116.65 ms. Code was effectively unchanged at 49.70 → 50.00 ms, with overlapping runs.
-
-## Retained memory
-
-Short text slices can keep a whole earlier reply alive in V8. The browser command appends 880 plain paragraphs, collects garbage every 220 updates and reports JavaScript heap bytes. The last sample replaces the reply to check that memory can be reclaimed.
-
-In one separate Chromium run with all three versions bundled, the live page used **37.77 MB** with the previous Galley, **5.53 MB** with this version and **4.65 MB** with `react-markdown` after 880 paragraphs. Galley still keeps React components for completed sections. These figures include the page’s JavaScript baseline, exclude native DOM and GPU memory, and vary with browser and build.
+Across 24 updates, the growing table fell from 347.95 to 37.50 ms, the list from 124.50 to 32.55 ms and text after a late link definition from 246.50 to 16.65 ms. Formatted prose went from 14.40 to 15.45 ms and the mixed reply from 13.25 to 14.15 ms. Both opened faster and had the same 0.70 ms p95 update as before.
 
 ## Check your app
 
-Repeat with your parser options and message sizes. Compare against the simplest change you could make in your own app. If the host already batches updates, adding a second queue can delay them.
+Use your own parser options and message sizes. Compare with the simplest change you could make in the host. If it already batches updates, adding a second queue can delay them.
 
 - Compare the visible reply during streaming, after a correction and after completion. Try incomplete links, lists, open fences and a late definition.
 - Select and copy text while the reply grows. Check keyboard focus, screen reader output, search, code wrapping and scroll position when resizing.
