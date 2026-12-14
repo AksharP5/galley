@@ -1,5 +1,5 @@
 diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/ChatMarkdown.tsx
-index 6b69c1a7..a3f74779 100644
+index 6b69c1a7..1bb83c0f 100644
 --- a/apps/web/src/components/ChatMarkdown.tsx
 +++ b/apps/web/src/components/ChatMarkdown.tsx
 @@ -1,2 +1,3 @@
@@ -39,36 +39,118 @@ index 6b69c1a7..a3f74779 100644
 @@ -846,7 +847,8 @@ function useChatMarkdownState(
    // Keyed by the file links found, not the text, so streamed text that adds none keeps the
    // renderer context, and every block reading it, unchanged.
-+  const linkSource = isStreaming ? (streamingBlocks ?? splitMarkdownBlocks(text) ?? [text]) : text;
++  const linkSource = streamingBlocks ?? (isStreaming ? (splitMarkdownBlocks(text) ?? [text]) : text);
    // A template literal marks the key as a string, so the compiler memoizes the maps on its value.
    // oxlint-disable-next-line typescript/no-unnecessary-template-expression -- the template literal is what lets the React Compiler treat the key as a primitive string, as the comment above says
 -  const fileLinksKey = `${fileLinkSourcesKey(text, cwd, imageBaseDir, isStreaming ? (streamingBlocks ?? splitMarkdownBlocks(text) ?? [text]) : null)}`;
 +  const fileLinksKey = `${fileLinkSourcesKey(linkSource, cwd, imageBaseDir)}`;
    const { markdownFileLinkMetaByHref, inlineCodeFileLinkMetaByText, fileLinkParentSuffixByPath } =
      resolveFileLinkSources(fileLinksKey, cwd, imageBaseDir);
-@@ -2345,4 +2347,9 @@ const MarkdownSource = memo(function MarkdownSource({
- });
+@@ -1236,6 +1238,17 @@ function useChatMarkdownState(
+     updateThreadPullRequestLink,
+   };
++  // Completion changes the state read by interactive components, but not how
++  // static Markdown is rendered. Keep its inputs independent of isStreaming.
++  const islandState = {
++    cwd,
++    headingLevelOffset,
++    imageBaseDir,
++    inlineCodeFileLinkMetaByText,
++    onTaskListChange,
++    skills,
++  };
+   return {
+     componentState,
++    islandState,
+     handleCopy,
+     markdownRef,
+@@ -2211,5 +2224,5 @@ function markdownRenderer(markdown: WordsHastOptions) {
+ }
 
-+const MarkdownBlocks = createBlockRenderer<string, WordsHastOptions>(
-+  (text, markdown, cache) => <MarkdownSource text={text} markdown={markdown} cache={cache} />,
-+  "batch",
-+);
+-type ChatMarkdownComponentState = ReturnType<typeof useChatMarkdownState>["componentState"];
++type IslandState = ReturnType<typeof useChatMarkdownState>["islandState"];
+
+ function hastClassName(node: HastElement): string | undefined {
+@@ -2234,13 +2247,6 @@ function hastTextHasChip(node: HastElement, skills: ReadonlyArray<ServerProvider
+ const HEADING_LEVELS: Record<string, number> = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6 };
+
+-const markdownIslandOptionsByState = new WeakMap<
+-  ChatMarkdownComponentState,
+-  MarkdownIslandOptions
+->();
+-
+ /** Which elements need CHAT_MARKDOWN_COMPONENTS, and what the others' components add. */
+-function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslandOptions {
+-  const cached = markdownIslandOptionsByState.get(state);
+-  if (cached) return cached;
++function markdownIslandOptions(state: IslandState): MarkdownIslandOptions {
+   const {
+     cwd,
+@@ -2315,33 +2321,28 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
+     },
+   };
+-  markdownIslandOptionsByState.set(state, options);
+   return options;
+ }
+
+-const MarkdownSource = memo(function MarkdownSource({
+-  text,
+-  markdown,
+-  cache,
+-}: {
+-  text: string;
+-  markdown: WordsHastOptions;
+-  /** The text will not change again; streamed text would only fill the cache with prefixes. */
+-  cache: boolean;
+-}) {
+-  const render = markdownRenderer(markdown);
+-  const entry = render.parse(text);
+-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Caching during render would make React Compiler rebuild the element when `cache` flips.
+-  useEffect(() => {
+-    if (cache) render.remember(text, entry);
+-  }, [render, text, entry, cache]);
+-  const islandState = use(ChatMarkdownRendererContext);
++interface MarkdownContext {
++  renderer: ReturnType<typeof markdownRenderer>;
++  options: MarkdownIslandOptions;
++}
 +
++function renderSource(
++  text: string,
++  { renderer, options }: MarkdownContext,
++  stable: boolean,
++  entry = renderer.parse(text),
++) {
++  // Share finished parses even within this batch. Never cache a growing prefix.
++  if (stable) renderer.remember(text, entry);
+   return (
+     <ChatMarkdownTextContext value={text}>
+-      {islandState
+-        ? renderHastWithIslands(entry.tree, markdownIslandOptions(islandState))
+-        : render.element(entry)}
++      {renderHastWithIslands(entry.tree, options)}
+     </ChatMarkdownTextContext>
+   );
+-});
++}
++
++const MarkdownBlocks = createBlockRenderer(renderSource, "batch");
+
  function ChatMarkdown({
-   text,
-@@ -2356,4 +2363,5 @@ function ChatMarkdown({
+@@ -2356,4 +2357,5 @@ function ChatMarkdown({
  }: ChatMarkdownProps) {
    const { isStreaming, streamingId } = props;
 +  const [liveId] = useState(isStreaming ? streamingId : undefined);
    const [textAtMount] = useState(text);
    const [remounted] = useState(
-@@ -2366,8 +2374,31 @@ function ChatMarkdown({
+@@ -2366,9 +2368,32 @@ function ChatMarkdown({
    // Streaming re-renders only the last block; offsets for task edits, and extensions that read
    // the whole message, need the whole text.
 -  const streamingBlocks =
 -    props.isStreaming === true && !inline && extensions === NO_EXTENSIONS && !props.onTaskListChange
 -      ? (splitMarkdownBlocks(text) ?? [text])
 -      : null;
+-  const { componentState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
 +  const completedLive = !isStreaming && liveId !== undefined && liveId === streamingId;
 +  const canSplit =
 +    (props.isStreaming === true || completedLive) &&
@@ -96,21 +178,31 @@ index 6b69c1a7..a3f74779 100644
 +    growing && streamingBlocks
 +      ? [...streamingBlocks.slice(0, -1), text.slice(start)]
 +      : streamingBlocks;
-   const { componentState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
++  const { componentState, islandState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
      useChatMarkdownState({ text, inline, ...props }, streamingBlocks);
-@@ -2382,5 +2413,4 @@ function ChatMarkdown({
+   const Root = inline ? "span" : "div";
+@@ -2382,5 +2407,13 @@ function ChatMarkdown({
      insights: renderInsights && text.includes("★ Insight"),
    });
 -  const blocks = streamingBlocks ?? [text];
++
++  const context = useMemo(
++    () => ({ renderer: markdownRenderer(markdown), options: markdownIslandOptions(islandState) }),
++    [markdown, islandState],
++  );
++  const whole = useMemo(
++    () => (blocks ? undefined : context.renderer.parse(text)),
++    [blocks, context.renderer, text],
++  );
 
    return (
-@@ -2393,4 +2423,5 @@ function ChatMarkdown({
+@@ -2393,4 +2426,5 @@ function ChatMarkdown({
          className,
        )}
 +      data-stream-complete={completedLive ? "" : undefined}
        data-streaming={
          componentState.isStreaming && (!remounted || text !== textAtMount) ? "" : undefined
-@@ -2399,14 +2430,13 @@ function ChatMarkdown({
+@@ -2399,14 +2433,13 @@ function ChatMarkdown({
      >
        <ChatMarkdownRendererContext value={componentState}>
 -        {blocks.map((source, index) => (
@@ -124,12 +216,12 @@ index 6b69c1a7..a3f74779 100644
 +        {blocks ? (
 +          <MarkdownBlocks
 +            blocks={blocks}
-+            context={markdown}
++            context={context}
 +            streaming={props.isStreaming === true}
            />
 -        ))}
 +        ) : (
-+          <MarkdownSource text={text} markdown={markdown} cache={!props.isStreaming} />
++          renderSource(text, context, !props.isStreaming, whole)
 +        )}
        </ChatMarkdownRendererContext>
        {localMediaPreview ? (
