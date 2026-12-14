@@ -49,7 +49,20 @@ public class ReplyTest {
     if (node.isVisibleToUser() && (text.contains("Duration") || text.contains("Minute") || text.contains("Hour") || text.contains("Period") || text.contains("Ten minutes"))) {
       Rect rect = new Rect();
       node.getBoundsInScreen(rect);
-      Log.i("Galley", "Row " + text + " " + rect + " heading=" + node.isHeading());
+      AccessibilityNodeInfo grid = node.getParent();
+      AccessibilityNodeInfo scroller = grid == null ? null : grid.getParent();
+      boolean wide = scroller != null && scroller.isScrollable() && scroller.isFocusable();
+      Log.i("Galley", "Row " + text + " " + rect + " heading=" + node.isHeading()
+        + " screenReader=" + node.isScreenReaderFocusable() + " keyboard=" + node.isFocusable()
+        + " focusableScroller=" + wide);
+      if (text.startsWith("Period") || text.startsWith("Ten minutes")) {
+        assertTrue("Missing wide table in a focusable scroller", wide);
+      }
+      boolean separate = !"false".equals(InstrumentationRegistry.getArguments().getString("separateRows"));
+      assertTrue("Screen reader focus differs", node.isScreenReaderFocusable() == separate);
+      assertTrue("Row takes input focus", !node.isFocusable());
+      assertTrue("Missing accessibility focus action", node.getActionList().contains(
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS));
       assertTrue("Empty or overlapping row", !rect.isEmpty() && rect.top >= previous.bottom);
       assertTrue("Wrong heading", node.isHeading() == rows.isEmpty());
       rows.add(text);

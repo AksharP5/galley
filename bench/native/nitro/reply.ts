@@ -107,9 +107,11 @@ export function startReply() {
     }
     stream.finish(complete);
     timer = setTimeout(() => {
-      // Reuse the same message with fewer rows, an image, inline code and an empty row.
-      const edited = "**Updated** times.\n\n> | Period | Seconds |\n> | --- | ---: |\n" +
-        "> | ![Ten minutes](fixture:timer) | `600` |\n> | | |";
+      // Put the final cell beyond the horizontal viewport. Empty cells should stay silent.
+      const gap = " |".repeat(9);
+      const edited = "**Updated** times.\n\n" +
+        `> | Period |${gap} Seconds |\n> |${" --- |".repeat(10)} ---: |\n` +
+        `> | ![Ten minutes](fixture:timer) |${gap} \`600\` |\n> | |${gap} |`;
       appAtomRegistry.set(replyAtom, snapshot(edited, ++sequence, false));
       stopReplay = replay((text, streaming) => appAtomRegistry.set(replyAtom, snapshot(text, ++sequence, streaming)));
     }, 2500);

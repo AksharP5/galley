@@ -16,6 +16,8 @@ jobs:
           - platform: ios
             variant: accessible
           - platform: android
+            variant: labels
+          - platform: android
             variant: accessible
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 45
@@ -45,11 +47,13 @@ jobs:
           cd "$RUNNER_TEMP/t3"
           git fetch --depth 1 https://github.com/pingdotgg/t3code.git c8b2e126fbcabd88aa26b50be19c0862c929029b
           git checkout --detach FETCH_HEAD
-          if [[ "${{ matrix.variant }}" == accessible ]]; then
-            git fetch --depth 1 https://github.com/AksharP5/t3code.git d899248d9bca322d193e5f03088f2ea6e7bd386c
-            git checkout FETCH_HEAD -- apps/mobile-nitro/Modules/T3Markdown
-            git diff --cached --stat
+          revision=c7e50309376a50f70b83c26374dae20b063d0fa7
+          if [[ "${{ matrix.variant }}" == labels ]]; then
+            revision=d899248d9bca322d193e5f03088f2ea6e7bd386c
           fi
+          git fetch --depth 1 https://github.com/AksharP5/t3code.git "$revision"
+          git checkout FETCH_HEAD -- apps/mobile-nitro/Modules/T3Markdown
+          git diff --cached --stat
           npm exec --yes --package=pnpm@12.26.0 -- pnpm --filter @t3tools/mobile-nitro... install --frozen-lockfile
           cd apps/mobile-nitro
           node "$GITHUB_WORKSPACE/bench/native/nitro/prepare.mjs"
