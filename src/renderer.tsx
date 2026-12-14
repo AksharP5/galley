@@ -196,11 +196,12 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
         }
       }
     }
+    const prepareTree = () => prepare;
     return {
-      plugins,
-      prepare: () => prepare,
       customCode,
-      positions: Boolean(components),
+      parser: (text: string) => parserFor(text, plugins, components),
+      prepare: prepareTree,
+      local: [sectionTree(0, 0), prepareTree],
       parseRows: createRowParser(plugins, positioned),
       components: {
         "galley-p": Paragraph,
@@ -216,10 +217,14 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
 
 const gfmSyntax = /[~:@&|\\\[]|www\./i;
 
-function parserFor(text: string, plugins: Plugins, positions: boolean) {
+const words = /^\p{L}[^\0\\`*_\[<&\r\n]*$/u;
+
+function parserFor(text: string, plugins: Plugins, components: Options["components"]) {
   // Escapes and character references can introduce autolink punctuation.
   if (plugins.length && gfmSyntax.test(text)) return plugins;
-  return positions ? positioned : plain;
+  // A plain paragraph only exposes positions to a custom paragraph renderer.
+  if (!components || (!components.p && words.test(text))) return plain;
+  return positioned;
 }
 
 const Part = memo(function Part({
@@ -229,26 +234,19 @@ const Part = memo(function Part({
   linked,
   renderer,
 }: Section & { renderer: ReturnType<typeof useRenderer> }) {
-  const { plugins, customCode, parseRows } = renderer;
-  const code = linked ? undefined : literalCode(text, customCode);
-  const rows = parseRows(linked || code ? undefined : text, offset, lines);
-  let source = linked ?? rows;
-  if (!source) {
-    source = {
-      children: code?.header ?? text,
-      remarkPlugins: code ? [code.restore] : parserFor(text, plugins, renderer.positions),
-      rehypePlugins:
-        !code || (renderer.positions && offset) ? [sectionTree(offset, lines)] : undefined,
-    };
-  }
+  const code = linked ? undefined : literalCode(text, renderer.customCode);
+  const rows = renderer.parseRows(linked || code ? undefined : text, offset, lines);
+  const source = linked ?? rows;
+  const parser = source?.remarkPlugins ?? (code ? [code.restore] : renderer.parser(text));
+  let tree: Options["rehypePlugins"] = renderer.local;
+  if (source?.rehypePlugins) tree = [...source.rehypePlugins, renderer.prepare];
+  else if (offset && parser !== plain) tree = [sectionTree(offset, lines), renderer.prepare];
   return (
     <>
       {!linked && offset > 0 && "\n"}
-      <Markdown
-        {...source}
-        components={renderer.components}
-        rehypePlugins={[...(source.rehypePlugins ?? []), renderer.prepare]}
-      />
+      <Markdown components={renderer.components} remarkPlugins={parser} rehypePlugins={tree}>
+        {source?.children ?? code?.header ?? text}
+      </Markdown>
     </>
   );
 });
@@ -475,7 +473,7 @@ export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[numbe
       if (configured) return;
       if (hasStreamed) return <Streaming text={text} components={overrides} plugins={plugins} />;
       const code = literalCode(text, Boolean(overrides));
-      const parser = code ? [code.restore] : parserFor(text, plugins, Boolean(overrides));
+      const parser = code ? [code.restore] : parserFor(text, plugins, overrides);
       return (
         <Markdown components={overrides} remarkPlugins={parser}>
           {code?.header ?? text}
