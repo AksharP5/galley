@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 
-// Both builds use the same production bundle, custom components and synchronous
-// React updates. Measure through layout, excluding the deliberate frame waits.
-async function stream({ paragraphs, baseline, reference }) {
+// Both renderers use the same production bundle and synchronous React updates.
+// Measure through layout, excluding the deliberate frame waits.
+async function stream({ name, baseline }) {
   const frame = () => new Promise(requestAnimationFrame);
-  const prefix = Array.from({ length: paragraphs }, (_, i) =>
-    "Check " + i + ". Read `cache.get(key)` before updating the *limit*.\n\n",
-  ).join("");
-  let text = (reference ? "See [source][file].\n\n" : "") + prefix + "Checking";
+  const history = (count) =>
+    Array.from(
+      { length: count },
+      (_, i) => "Check " + i + ". Read `cache.get(key)` before updating the *limit*.\n\n",
+    ).join("");
+  const mixed =
+    "See [the docs](/docs).\n\n- Read the file\n- Edit it\n\n```ts\nconst x = 1;\n```\n\n";
+  const start = name === "reference" ? "See [source][file].\n\n" : name === "mixed" ? mixed : "";
+  let text =
+    name === "code"
+      ? "Review the code.\n\n```ts\n" + "const line = collection.get(key);\n".repeat(1000)
+      : start + history(name === "short" ? 1 : name === "growing" ? 0 : 260) + "Checking";
   window.render(["Waiting"], true);
   await frame();
 
@@ -23,11 +31,13 @@ async function stream({ paragraphs, baseline, reference }) {
   for (let i = 1; i <= 24; i++) {
     await frame();
     await frame();
-    text += " " + i;
+    if (name === "code") text += "const key" + i + " = 4;\n";
+    else if (name === "growing") text += "\n\n" + history(10) + "Verified " + i;
+    else text += " " + i;
     updates.push(show(true));
   }
   await frame();
-  text += reference ? ".\n\n[file]: /cache.ts" : ".";
+  text += name === "code" ? "```" : name === "reference" ? ".\n\n[file]: /cache.ts" : ".";
   const finish = show(false);
   return {
     open,
@@ -39,15 +49,11 @@ async function stream({ paragraphs, baseline, reference }) {
 }
 
 export async function measureMarkdown(page) {
-  for (const [name, paragraphs, reference] of [
-    ["short", 1, false],
-    ["prose", 260, false],
-    ["reference", 260, true],
-  ]) {
+  for (const name of ["short", "prose", "mixed", "growing", "code", "reference"]) {
     let expected;
     for (let round = 0; round <= 4; round++) {
       for (const baseline of round % 2 ? [true, false] : [false, true]) {
-        const { html, ...times } = await page.evaluate(stream, { paragraphs, baseline, reference });
+        const { html, ...times } = await page.evaluate(stream, { name, baseline });
         expected ??= html;
         assert.equal(html, expected);
         if (round) {
