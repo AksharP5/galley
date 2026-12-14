@@ -46,7 +46,7 @@ public class ReplyTest {
   private static void readRows(AccessibilityNodeInfo node, List<String> rows, Rect previous) {
     if (node == null) return;
     String text = String.valueOf(node.getText());
-    if (node.isVisibleToUser() && (text.contains("Duration") || text.contains("Minute") || text.contains("Hour"))) {
+    if (node.isVisibleToUser() && (text.contains("Duration") || text.contains("Minute") || text.contains("Hour") || text.contains("Period") || text.contains("Ten minutes"))) {
       Rect rect = new Rect();
       node.getBoundsInScreen(rect);
       Log.i("Galley", "Row " + text + " " + rect + " heading=" + node.isHeading());
@@ -115,6 +115,18 @@ public class ReplyTest {
           if (expected != null) {
             assertTrue("Missing accessibility controls", prose && copy);
             assertTrue("Code exposure differs", code == Boolean.parseBoolean(expected) && code == tail);
+          }
+          if ("true".equals(expectRows)) {
+            long edited = SystemClock.elapsedRealtime() + 5000;
+            while (SystemClock.elapsedRealtime() < edited) {
+              window = accessibility.getRootInActiveWindow();
+              if (exposes(window, "Period")) break;
+              SystemClock.sleep(100);
+            }
+            List<String> rows = new ArrayList<>();
+            readRows(window, rows, new Rect());
+            assertTrue("Stale or incorrect table after edit: " + rows,
+              rows.equals(Arrays.asList("Period, Seconds", "Ten minutes, 600")));
           }
           Samples.measure(() -> {
             text.setLength(0);

@@ -106,7 +106,13 @@ export function startReply() {
       return;
     }
     stream.finish(complete);
-    stopReplay = replay((text, streaming) => appAtomRegistry.set(replyAtom, snapshot(text, ++sequence, streaming)));
+    timer = setTimeout(() => {
+      // Reuse the same message with fewer rows, an image, inline code and an empty row.
+      const edited = "**Updated** times.\n\n| Period | Seconds |\n| --- | ---: |\n" +
+        "| ![Ten minutes](fixture:timer) | `600` |\n| | |";
+      appAtomRegistry.set(replyAtom, snapshot(edited, ++sequence, false));
+      stopReplay = replay((text, streaming) => appAtomRegistry.set(replyAtom, snapshot(text, ++sequence, streaming)));
+    }, 2500);
   }
   // XCTest attaches to an already running app. Hold the draft through a cold simulator launch.
   let timer = setTimeout(next, 10_000);
