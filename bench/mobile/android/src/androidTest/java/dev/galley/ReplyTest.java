@@ -11,16 +11,20 @@ import org.junit.Test;
 
 public final class ReplyTest {
     @Test public void streamingReply() {
-        run(false);
+        run(0);
     }
 
-    @Test public void timeline() {
-        run(true);
+    @Test public void stockTimeline() {
+        run(9154);
     }
 
-    private void run(boolean timeline) {
+    @Test public void galleyTimeline() {
+        run(9153);
+    }
+
+    private void run(int port) {
         var intent = new Intent(ApplicationProvider.getApplicationContext(), ReplyActivity.class)
-            .putExtra("timeline", timeline);
+            .putExtra("port", port);
         try (var scenario = ActivityScenario.<ReplyActivity>launch(intent)) {
             var result = new AtomicReference<>("");
             long deadline = SystemClock.elapsedRealtime() + 75000;

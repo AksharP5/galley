@@ -13,8 +13,9 @@ public final class ReplyActivity extends Activity {
         setContentView(reply);
         reply.getSettings().setJavaScriptEnabled(true);
         reply.getSettings().setDomStorageEnabled(true);
-        reply.loadUrl(getIntent().getBooleanExtra("timeline", false)
-            ? "http://127.0.0.1:9153/mobile.html?rows=500"
+        int port = getIntent().getIntExtra("port", 0);
+        reply.loadUrl(port != 0
+            ? "http://127.0.0.1:" + port + "/mobile.html?rows=500"
             : "file:///android_asset/reply.html");
     }
 }

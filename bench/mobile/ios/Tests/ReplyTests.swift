@@ -10,7 +10,12 @@ final class ReplyTests: XCTestCase {
     }
 
     @MainActor
-    func testTimeline() async throws {
+    func testStockTimeline() async throws {
+        try await run(XCTUnwrap(URL(string: "http://127.0.0.1:9154/mobile.html?rows=500")))
+    }
+
+    @MainActor
+    func testGalleyTimeline() async throws {
         try await run(XCTUnwrap(URL(string: "http://127.0.0.1:9153/mobile.html?rows=500")))
     }
 

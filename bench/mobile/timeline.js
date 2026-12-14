@@ -42,8 +42,9 @@ async function testTimeline() {
   window.push(source + " = get(42);");
   await waitFor(() => lines()?.textContent.includes("const total = get(42);"), "partial code");
   window.finish(source + " = get(42);\n```\n\n## Complete");
-  await waitFor(() => !live() && document.querySelector('[role="heading"],h2,h4') &&
-    document.body.innerText.includes("Complete") && pinned(), "final text or position");
+  await waitFor(() => !live() && pinned() &&
+    [...document.querySelectorAll('.chat-markdown :is([role="heading"],h2,h4)')]
+      .some((heading) => heading.innerText === "Complete"), "final text or position");
   if (!document.body.innerText.includes("const total = get(42);")) throw Error("lost code");
   if (document.activeElement !== draft || draft.value !== "unsent") throw Error("draft");
 }

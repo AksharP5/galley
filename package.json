@@ -17,7 +17,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "bun test test",
-    "check": "bun run build && tsc --ignoreConfig --strict --noEmit --jsx react-jsx --module nodenext --target es2022 example/reply.tsx test/blocks.tsx && bun run test",
+    "check": "bun run build && tsc --ignoreConfig --strict --noEmit --jsx react-jsx --module nodenext --target es2022 example/reply.tsx test/blocks.tsx bench/mobile/test.tsx && bun run test",
     "example": "bun run build && bun build example/index.html --outdir .local/example --production",
     "test:browser": "bun run example && bun build test/blocks.tsx --outdir .local/test --production && node test/browser.mjs"
   },

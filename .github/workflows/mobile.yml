@@ -4,6 +4,12 @@ on:
   push:
     paths:
       - 'bench/mobile/**'
+      - 'src/**'
+      - 'bench/t3/*.patch'
+      - 'bench/t3/fixture.*'
+      - 'bench/t3/build.sh'
+      - 'package.json'
+      - 'bun.lock'
       - '.github/workflows/mobile.yml'
 permissions:
   contents: read
