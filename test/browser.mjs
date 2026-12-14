@@ -150,7 +150,9 @@ try {
     getSelection().setBaseAndExtent(text, 0, text, 4);
     for (const rest of [
       "Next", "Next\n\n1", "Next\n\n1. Step", "Revised\n\n1. Step",
-      "Revised\n\n[docs]: /guide", "Revised\n\n[docs]: /guide\n\nSee [more](/help).",
+      "Revised\n\n[docs]: /draft", "Revised\n\n[docs]: /draft\n\nNext.",
+      "Revised\n\n[docs]: /guide\n\nSee [more](/help).",
+      "Revised\n\n[docs]: /guide\n\nSee [more](/help).\n\nDone.",
     ]) window.markdown(lead + "\n\n" + rest);
     return {
       href: document.querySelector("a").getAttribute("href"),
@@ -164,10 +166,15 @@ try {
   // continuation or a link definition. Compare every intermediate DOM.
   await page.evaluate(() => {
     const paragraphs = "- First\n\n- Second\n\nSee [the file](/cache.ts).";
+    const withLink = "Read [docs].\n\nKeep this.\n\n[docs]: /one";
     const snapshots = [
       "", "- First\n\n-", paragraphs, paragraphs + "\n\n[a]",
       paragraphs + "\n\n[a]: /one", paragraphs + "\n\n[a]: /two",
       paragraphs + "\n\nRead [a].\n\n[a]: /two",
+      "Read [docs].\n\nKeep this.", withLink, withLink + "\n\nNext.",
+      withLink + "\n\nNext.\n\nRead [docs] again.\n\nLast.",
+      withLink.replace("/one", "/two") + "\n\nCorrected.",
+      "Read [docs].\n\nKeep this.\n\nRemoved.",
       paragraphs.replace("First", "Revised") + "\n\n~~~js\nlet a = 1;\n\n",
       "1. First\n\n2", "1. First\n\n2. Second", "1. First\n\n2. Second\n\n    more",
       "Review.\n```ts", "Review.\n```ts`", "Review.\n```ts\ncode",

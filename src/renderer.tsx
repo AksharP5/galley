@@ -88,8 +88,7 @@ const paragraph: Options["remarkPlugins"] = [
 
 // A late definition may turn earlier text into a link. Resolve the document
 // once and put its top-level nodes back in the same mounted React subtrees.
-function resolveLinks(text: string, history: History, plugins: Plugins) {
-  const starts = [...history.parts.map((part) => part.offset), history.prefix.length];
+function resolveLinks(text: string, starts: number[], plugins: Plugins) {
   let blocks: Root["children"][] | undefined;
   const reuse: Plugins[number] = function () {
     if (blocks) this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
@@ -204,13 +203,14 @@ interface History {
   prefix: string;
   lines: number;
   parts: { text: string; offset: number; lines: number }[];
+  linked?: Options[] | undefined;
 }
 
 const empty: History = { prefix: "", lines: 0, parts: [] };
 
 // Only the suffix after a confirmed boundary needs scanning. An edit,
 // a list continuation or a late definition can invalidate a previous cut.
-function advance(text: string, history: History, gfm: boolean): History | null {
+function advance(text: string, history: History, plugins: Plugins): History | null {
   const { prefix } = history;
   if (prefix) {
     const tail = text.slice(prefix.length);
@@ -227,7 +227,13 @@ function advance(text: string, history: History, gfm: boolean): History | null {
       while (history.parts[index]!.offset > same) index--;
       if (!index) return empty;
       const { offset, lines } = history.parts[index]!;
-      return { prefix: text.slice(0, offset), lines, parts: history.parts.slice(0, index) };
+      const parts = history.parts.slice(0, index);
+      const kept = text.slice(0, offset);
+      const linked =
+        history.linked && history.linked.length > index
+          ? resolveLinks(kept, parts.map((part) => part.offset), plugins)
+          : history.linked;
+      return { prefix: kept, lines, parts, linked };
     }
   }
   const tail = text.slice(history.prefix.length);
@@ -236,9 +242,9 @@ function advance(text: string, history: History, gfm: boolean): History | null {
       ? text.indexOf("[")
       : -1;
   // GFM numbers footnotes across the reply and generates a single footer.
-  if (gfm && reference >= 0 && text.includes("[^")) return prefix ? null : history;
+  if (plugins.length && reference >= 0 && text.includes("[^")) return prefix ? null : history;
   // Keep earlier parts mounted when a definition reaches across a cut.
-  if (history.prefix && reference >= 0 && reference <= history.prefix.length) return null;
+  const linkedAcrossParts = prefix.length > 0 && reference >= 0 && reference <= prefix.length;
   const through = reference < 0 ? -1 : Math.max(text.lastIndexOf("["), text.lastIndexOf("]:"));
   let start = history.prefix.length;
   if (
@@ -248,7 +254,7 @@ function advance(text: string, history: History, gfm: boolean): History | null {
       text.indexOf("\n```", start) < 0 &&
       text.indexOf("\n~~~", start) < 0)
   )
-    return history;
+    return linkedAcrossParts ? null : history;
   let lines = history.lines;
   let last: Boundary | undefined;
   let open: string | undefined;
@@ -271,7 +277,12 @@ function advance(text: string, history: History, gfm: boolean): History | null {
       const close = closer.exec(line)?.[1];
       if (close && close.startsWith(open)) open = undefined;
     } else if (!line) {
-      if (start > through) definitions = false;
+      if (start > through) {
+        definitions = false;
+        // The earlier sections already contribute visible content, even
+        // if the last section consists entirely of definitions.
+        if (linkedAcrossParts) content = true;
+      }
       blank = content;
     } else {
       // A top-level fence can also interrupt a paragraph without a blank line.
@@ -287,18 +298,20 @@ function advance(text: string, history: History, gfm: boolean): History | null {
     start = end + 1;
     lines++;
   }
-  if (!last) return history;
+  if (!last) return linkedAcrossParts ? null : history;
   // Parse existing history in one pass rather than mounting a component per paragraph.
   const offset = history.prefix.length;
-  return {
-    prefix: text.slice(0, last.offset),
-    lines: last.lines,
-    parts: history.parts.concat({
-      text: section(text, offset, last.end),
-      offset,
-      lines: history.lines,
-    }),
-  };
+  const parts = history.parts.concat({
+    text: section(text, offset, last.end),
+    offset,
+    lines: history.lines,
+  });
+  const settled = text.slice(0, last.offset);
+  // A definition and the paragraphs referring to it now form one stable prefix.
+  const linked = linkedAcrossParts
+    ? resolveLinks(settled, parts.map((part) => part.offset), plugins)
+    : history.linked;
+  return { prefix: settled, lines: last.lines, parts, linked };
 }
 
 export function createMarkdown(gfm?: Plugins[number]) {
@@ -353,11 +366,12 @@ function Streaming({
   components: Options["components"];
   plugins: Plugins;
 }) {
-  const gfm = plugins.length > 0;
-  const [history, setHistory] = useState(() => advance(text, empty, gfm) ?? empty);
-  const next = advance(text, history, gfm);
+  const [history, setHistory] = useState(() => advance(text, empty, plugins) ?? empty);
+  const next = advance(text, history, plugins);
   if (next && next !== history) setHistory(next);
-  const linked = !next ? resolveLinks(text, history, plugins) : undefined;
+  const linked = next
+    ? history.linked
+    : resolveLinks(text, [...history.parts.map((part) => part.offset), history.prefix.length], plugins);
 
   const renderer = useRenderer(plugins, components);
   const parts = useMemo(
