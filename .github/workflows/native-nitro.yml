@@ -58,7 +58,7 @@ jobs:
           gem install xcodeproj -v 1.27.0 --no-document
           ruby "$GITHUB_WORKSPACE/bench/native/nitro/project.rb"
           xcodebuild test -quiet -project ReactNitro.xcodeproj -scheme ReplyTests -configuration Release \
-            -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+            -destination 'platform=iOS Simulator,name=iPhone 17' ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
       - name: Build Android release app and instrumentation
         if: runner.os == 'Linux'
         run: |

@@ -21,7 +21,7 @@ final class ReplyTests: XCTestCase {
       seen = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         .flatMap(\.windows).map(visibleText).joined(separator: "\n")
       if seen.contains("GalleyStart The build") && !seen.contains("GalleyComplete") { partial = true }
-      if partial && seen.contains("Run pnpm test to check the remaining changes. GalleyComplete") { return }
+      if partial && seen.contains("GalleyStart The build passed. Run pnpm test to check the remaining changes. GalleyComplete") { return }
       try await Task.sleep(nanoseconds: 100_000_000)
     }
     XCTFail("Saw partial reply: \(partial). Last text: \(seen)")

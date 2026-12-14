@@ -1,55 +1,93 @@
 import {
-  EnvironmentId, MessageId, RunId, ThreadId, TurnItemId,
-  type OrchestrationV2ProjectedTurnItem,
+  EnvironmentId,
+  MessageId,
+  RunId,
+  TurnItemId,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { makeUnsafe } from "effect/DateTime";
-import { useEffect, useMemo, useState } from "react";
+import { some } from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
+import {
+  v2Now,
+  v2Projection,
+  v2ThreadId,
+} from "../../../packages/client-runtime/src/state/orchestrationV2TestFixtures.ts";
+import {
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+  type EnvironmentThreadState,
+} from "../../../packages/client-runtime/src/state/threadState.ts";
 import { createStream } from "./galley.ts";
+import { appAtomRegistry } from "./state/registry.ts";
 
-const threadId = ThreadId.make("reply-thread");
-const id = TurnItemId.make("reply-item");
-const startedAt = makeUnsafe("2026-06-20T00:00:00.000Z");
-export const route = { threadId, environmentId: EnvironmentId.make("local-test") };
-
+export const route = { threadId: v2ThreadId, environmentId: EnvironmentId.make("local-test") };
 const words = "The **build** passed. Run `pnpm test` to check the remaining changes.".split(" ");
 
-export function useReply(): ReadonlyArray<OrchestrationV2ProjectedTurnItem> {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    const stream = createStream<number>(setCount);
-    let sent = 0;
-    const timer = setInterval(() => {
-      if (sent === words.length) {
-        clearInterval(timer);
-        stream.finish(sent + 1);
-        return;
-      }
-      stream.push(sent);
-      stream.push(++sent);
-    }, 250);
-    return () => {
-      clearInterval(timer);
-      stream.cancel();
-    };
-  }, []);
+function snapshot(count: number) {
+  const streaming = count <= words.length;
+  const updatedAt = makeUnsafe(v2Now.epochMilliseconds + count * 200);
+  const text = "GalleyStart " + words.slice(0, count).join(" ") + (streaming ? "" : " GalleyComplete");
+  const message = {
+    threadId: v2ThreadId,
+    runId: RunId.make("reply-run"),
+    nodeId: null,
+    text,
+    attachments: [],
+    streaming,
+    updatedAt,
+  };
+  const item: OrchestrationV2TurnItem = {
+    ...message,
+    id: TurnItemId.make("reply-item"),
+    messageId: MessageId.make("reply-message"),
+    type: "assistant_message",
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: 0,
+    status: streaming ? "running" : "completed",
+    title: null,
+    startedAt: v2Now,
+    completedAt: streaming ? null : updatedAt,
+  };
+  const data = some<OrchestrationV2ThreadProjection>({
+    ...v2Projection,
+    updatedAt,
+    messages: [{
+      ...message,
+      id: item.messageId,
+      role: "assistant",
+      createdBy: "agent",
+      creationSource: "provider",
+      createdAt: v2Now,
+    }],
+    turnItems: [item],
+    visibleTurnItems: [{
+      position: 0, visibility: "local", sourceThreadId: v2ThreadId, sourceItemId: item.id, item,
+    }],
+  });
+  return AsyncResult.success<EnvironmentThreadState>({
+    ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "live", data, sequence: count,
+  });
+}
 
-  return useMemo(() => {
-    const streaming = count <= words.length;
-    const text = "GalleyStart " + words.slice(0, count).join(" ") + (streaming ? "" : " GalleyComplete");
-    const updatedAt = makeUnsafe(startedAt.epochMilliseconds + count * 250);
-    return [{
-      position: 0,
-      visibility: "local",
-      sourceThreadId: threadId,
-      sourceItemId: id,
-      item: {
-        id, threadId, runId: RunId.make("reply-run"),
-        nodeId: null, providerThreadId: null, providerTurnId: null, nativeItemRef: null,
-        parentItemId: null, ordinal: 0, status: streaming ? "running" : "completed",
-        title: null, startedAt, completedAt: streaming ? null : updatedAt, updatedAt,
-        type: "assistant_message", messageId: MessageId.make("reply-message"),
-        text, streaming, attachments: [],
-      },
-    }];
-  }, [count]);
+export const replyAtom = Atom.make(snapshot(0));
+
+export function startReply() {
+  const stream = createStream<number>((count) => appAtomRegistry.set(replyAtom, snapshot(count)));
+  let sent = 0;
+  const timer = setInterval(() => {
+    stream.push(++sent);
+    if (sent < words.length) stream.push(++sent);
+    if (sent === words.length) {
+      clearInterval(timer);
+      stream.finish(sent + 1);
+    }
+  }, 400);
+  return () => {
+    clearInterval(timer);
+    stream.cancel();
+  };
 }

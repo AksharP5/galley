@@ -24,16 +24,19 @@ replace("src/App.tsx", / *<(Welcome|ConnectDeviceApproval|WidgetSync)Coordinator
 replace("src/App.tsx", "component={TabsScreen}", "component={ThreadScreen}");
 appendFileSync("src/App.tsx", '\nimport { ThreadScreen } from "./features/thread/ThreadScreen.tsx";\n');
 const screen = "src/features/thread/ThreadScreen.tsx";
-appendFileSync(screen, '\nimport { route, useReply } from "../../reply.ts";\n');
+appendFileSync(screen, '\nimport { route, startReply } from "../../reply.ts";\n');
 replace(screen, "useRoute().params as DetailRoutes[\"Thread\"]", "route");
-replace(screen, "useAtomValue(environmentThreadDetails.timelineVisibleTurnItemsAtom(threadRef))", "useReply()");
+replace(screen, "const params = inspectorPreview ?? routeParams;", "const params = inspectorPreview ?? routeParams; useEffect(startReply, []);");
+const threads = "src/state/threads.ts";
+appendFileSync(threads, '\nimport { route, replyAtom } from "../reply.ts";\n');
+replace(threads, "deliveredThreadStateAtom(scopedThreadKey({ environmentId, threadId }))",
+  "threadId === route.threadId ? replyAtom : $&");
 
 appendFileSync("android/app/build.gradle.kts", `
 android {
   testBuildType = "release"
   defaultConfig {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    ndk { abiFilters += "x86_64" }
   }
 }
 dependencies {

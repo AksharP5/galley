@@ -8,6 +8,7 @@ tests.add_file_references([project.new_file("ReplyTests.swift")])
 tests.build_configurations.each do |config|
   config.build_settings.update(
     "GENERATE_INFOPLIST_FILE" => "YES",
+    "PRODUCT_NAME" => "$(TARGET_NAME)",
     "SWIFT_VERSION" => "5.0",
     "PRODUCT_BUNDLE_IDENTIFIER" => "dev.galley.ReplyTests",
     "TEST_HOST" => "$(BUILT_PRODUCTS_DIR)/ReactNitro.app/ReactNitro",

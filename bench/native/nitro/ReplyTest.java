@@ -27,9 +27,10 @@ public class ReplyTest {
       while (SystemClock.elapsedRealtime() < deadline) {
         text.setLength(0);
         scenario.onActivity(activity -> collect(activity.getWindow().getDecorView(), text));
-        String seen = text.toString();
+        // Nitro uses padding spaces for inline code with a background.
+        String seen = text.toString().replaceAll(" +", " ");
         if (seen.contains("GalleyStart The build") && !seen.contains("GalleyComplete")) partial = true;
-        if (partial && seen.contains("Run pnpm test to check the remaining changes. GalleyComplete")) return;
+        if (partial && seen.contains("GalleyStart The build passed. Run pnpm test to check the remaining changes. GalleyComplete")) return;
         SystemClock.sleep(100);
       }
       fail("Saw partial reply: " + partial + ". Last text: " + text);
