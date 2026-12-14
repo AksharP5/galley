@@ -19,6 +19,14 @@ The [burst](bench/native/replay.ts) targets 80 snapshots at 8 ms intervals. If t
 
 The [72 measured replies](bench/native/burst.jsonl) passed the [checks](bench/native/samples.mjs) for partial text, forward progress and final delivery. We sampled visible native views about every 16 ms. The p95 measures delay from each observed partial’s scheduled time, including late timers. Skipped text produces no sample. Total includes the scheduled 632 ms stream. Differences within a sampling interval are inconclusive.
 
+## Nitro accessibility
+
+We also checked whether a reader can get the answer from the native accessibility tree. In [the unmodified Markdown module](https://github.com/AksharP5/galley/actions/runs/49304259889), Android exposed the prose, code and Copy button but none of the table values. The iOS test failed on the missing header label.
+
+With [the table fix](https://github.com/pingdotgg/t3code/pull/55845), both platforms exposed **Duration, Seconds**, **Minute, 60** and **Hour, 3600** in order. Only the first row was a heading. After replacing the table with a quoted one, only **Period, Seconds** and **Ten minutes, 600** remained. That checks image alt text, inline code and an empty row.
+
+The [release build](https://github.com/AksharP5/galley/actions/runs/49315320310) ran [XCTest](bench/native/nitro/ReplyTests.swift) on the iPhone 17 simulator. We ran the [Android instrumentation](bench/native/nitro/ReplyTest.java) from the APK pair on Android 14. These tests inspect labels and bounds. They do not check spoken output.
+
 ## Reproduce
 
 Use the [React Native revision](https://github.com/AksharP5/galley/tree/7acae85cf060991cbf9a5fc6d4d55ebab9c7031e) and [Nitro revision](https://github.com/AksharP5/galley/tree/74edb79da87d9e8979f1bd8b6d6422b8994b600e) for the table. Both pin [T3 Code 688d971](https://github.com/pingdotgg/t3code/commit/688d971d06951f9dd8103e895293726e4dfd7a33). The Android Nitro build includes the [one-line code accessibility fix](https://github.com/pingdotgg/t3code/pull/55764). Later builds test tables too.
