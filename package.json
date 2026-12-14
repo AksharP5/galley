@@ -17,6 +17,7 @@
     ".": "./dist/index.js",
     "./react": "./dist/react.js",
     "./markdown": "./dist/markdown.js",
+    "./gfm": "./dist/gfm.js",
     "./lines.css": "./src/lines.css"
   },
   "sideEffects": ["*.css"],
@@ -30,13 +31,17 @@
   },
   "peerDependencies": {
     "react": ">=18",
-    "react-markdown": "^10.1.0"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "peerDependenciesMeta": {
     "react": {
       "optional": true
     },
     "react-markdown": {
+      "optional": true
+    },
+    "remark-gfm": {
       "optional": true
     }
   },
@@ -49,6 +54,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "typescript": "^6.0.0"
   }
 }

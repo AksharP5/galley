@@ -29,6 +29,18 @@ bun add ./vendor/aksharp5-galley-0.1.0.tgz react-markdown@^10.1.0
 
 You can also unzip the `galley` artifact from a [passing main build](https://github.com/AksharP5/galley/actions/workflows/check.yml?query=branch%3Amain+status%3Asuccess) into `vendor`. Keep the tarball with your project for reproducible installs. For pnpm or npm, replace `bun add` with `pnpm add` or `npm install`.
 
+## GitHub Flavored Markdown
+
+For tables, task lists, strikethrough, footnotes and automatic links, install `remark-gfm@^4.0.1` and change the import.
+
+```tsx
+import Markdown from "@aksharp5/galley/gfm";
+
+<Markdown key={message.id}>{message.text}</Markdown>
+```
+
+This entry enables `remark-gfm`. You can keep an existing `remarkPlugins={[remarkGfm]}` prop. Custom plugin options, extra plugins and document filters keep using the full parser. Footnotes share one footer across the reply.
+
 ## Live and saved replies
 
 If you know which reply is live, pass `streaming` so saved replies open as complete documents. Set it to `false` on completion or cancellation. The named export and `content` prop work too.
@@ -46,7 +58,7 @@ import { Galley } from "@aksharp5/galley/markdown";
 
 ## What changes
 
-- **Prose and lists.** Galley keeps independent sections mounted as the next one grows. A correction, list continuation or late link definition can cause earlier text to be parsed again.
+- **Prose and lists.** Galley keeps independent sections mounted as the next one grows. When a late definition changes an earlier link, Galley resolves the whole reply and keeps unaffected paragraphs mounted.
 - **Code.** Galley keeps finished lines of plain code selectable while new lines arrive. A custom highlighter still receives the full code string. Reuse your `components` object between renders.
 - **History.** With stable props, unchanged replies skip rendering when the parent updates. Finishing a stream keeps existing sections mounted so readers can keep their selection.
 - **Plugins and filters.** Options that can affect the entire document use the regular `react-markdown` path. Keep these options if your app depends on them. Galley preserves the parser’s URL handling, HTML rules and source positions.

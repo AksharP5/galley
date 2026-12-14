@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import Gfm from "../src/gfm";
 import { Galley } from "../src/markdown";
 
 test("a react-markdown reply can mount before the first token arrives", () => {
@@ -87,4 +89,34 @@ test("literal text and ambiguous block boundaries agree with react-markdown", ()
       renderToStaticMarkup(<Markdown components={components}>{source}</Markdown>),
     );
   }
+});
+
+test("GFM handles tables, autolinks, saved replies and custom pipelines", () => {
+  const text = "See www.example.com and ~old~.\n\n- [x] Ready\n\nA | B\n--- | ---\nX | ~~Y~~";
+  const components: Components = {
+    td: ({ node, children }) => <td data-start={node?.position?.start.offset}>{children}</td>,
+  };
+  const expected = renderToStaticMarkup(
+    <Markdown components={components} remarkPlugins={[remarkGfm]}>
+      {text}
+    </Markdown>,
+  );
+  for (const streaming of [true, false]) {
+    expect(
+      renderToStaticMarkup(
+        <Gfm streaming={streaming} components={components}>
+          {text}
+        </Gfm>,
+      ),
+    ).toBe(expected);
+  }
+
+  // Explicit plugin options still apply, and filters see the whole document.
+  const options: Options = {
+    remarkPlugins: [[remarkGfm, { singleTilde: false }]],
+    allowElement: (_, index, parent) => parent.type !== "root" || index === 0,
+  };
+  expect(renderToStaticMarkup(<Gfm {...options}>{text}</Gfm>)).toBe(
+    renderToStaticMarkup(<Markdown {...options}>{text}</Markdown>),
+  );
 });

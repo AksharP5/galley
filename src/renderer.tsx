@@ -121,30 +121,42 @@ const paragraph: Options["remarkPlugins"] = [
   },
 ];
 
+type Plugins = NonNullable<Options["remarkPlugins"]>;
+interface Rendering {
+  components: Options["components"];
+  plugins: Plugins;
+}
+
 // A late definition may turn earlier text into a link. Resolve the document
 // once and put its top-level nodes back in the same mounted React subtrees.
-function resolveLinks(text: string, history: History) {
+function resolveLinks(text: string, history: History, plugins: Plugins) {
   const starts = [...history.parts.map((part) => part.offset), history.prefix.length];
   let blocks: Root["children"][] | undefined;
-  const reuse: NonNullable<Options["remarkPlugins"]>[number] = function () {
+  const reuse: Plugins[number] = function () {
     if (blocks) this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
   };
-  return starts.map((_, index) => ({
-    text,
-    reuse,
-    select: () => (root: Root) => {
-      if (!blocks) {
-        blocks = starts.map(() => []);
-        let i = 0;
-        for (const child of root.children) {
-          const offset = child.position?.start.offset;
-          while (offset !== undefined && offset >= (starts[i + 1] ?? Infinity)) i++;
-          blocks[i]!.push(child);
-        }
-      }
-      root.children = blocks[index]!;
-    },
-  }));
+  function split(children: Root["children"]) {
+    const groups: Root["children"][] = starts.map(() => []);
+    let i = 0;
+    for (const child of children) {
+      const offset = child.position?.start.offset;
+      while (offset !== undefined && offset >= (starts[i + 1] ?? Infinity)) i++;
+      groups[i]!.push(child);
+    }
+    return groups;
+  }
+  return starts.map(
+    (_, index): Options => ({
+      children: text,
+      remarkPlugins: [...plugins, reuse],
+      rehypePlugins: [
+        () => (root: Root) => {
+          blocks ??= split(root.children);
+          root.children = blocks[index]!;
+        },
+      ],
+    }),
+  );
 }
 
 const Part = memo(function Part({
@@ -153,36 +165,32 @@ const Part = memo(function Part({
   lines,
   linked,
   components,
-}: {
+  plugins,
+}: Rendering & {
   text: string;
   offset: number;
   lines: number;
-  linked?: ReturnType<typeof resolveLinks>[number] | undefined;
-  components: Options["components"];
+  linked: Options | undefined;
 }) {
   const customCode = Boolean(components?.pre || components?.code);
-  const code = !linked ? literalCode(text, customCode) : undefined;
-  const plain =
-    !linked && !components?.p && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
-
+  let source = linked;
+  if (!source) {
+    const plain =
+      !plugins.length && !components?.p && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
+    const code = literalCode(text, customCode);
+    source = {
+      children: code?.header ?? text,
+      remarkPlugins: code ? [...plugins, code.restore] : plain ? paragraph : plugins,
+      rehypePlugins: !plain && components && offset ? [positions(offset, lines)] : undefined,
+    };
+  }
   return (
     <>
       {!linked && offset > 0 && "\n"}
       <Markdown
+        {...source}
         components={customCode ? components : { ...components, pre: CodeBlock }}
-        remarkPlugins={
-          linked ? [linked.reuse] : code ? [code.restore] : plain ? paragraph : undefined
-        }
-        rehypePlugins={
-          linked
-            ? [linked.select]
-            : !plain && components && offset
-              ? [positions(offset, lines)]
-              : undefined
-        }
-      >
-        {linked?.text ?? code?.header ?? text}
-      </Markdown>
+      />
     </>
   );
 });
@@ -222,7 +230,7 @@ const empty: History = { prefix: "", lines: 0, parts: [] };
 
 // Only the suffix after a confirmed boundary needs scanning. An edit,
 // a list continuation or a late definition can invalidate a previous cut.
-function advance(text: string, history: History): History | null {
+function advance(text: string, history: History, gfm: boolean): History | null {
   const { prefix } = history;
   if (prefix) {
     const tail = text.slice(prefix.length);
@@ -247,6 +255,8 @@ function advance(text: string, history: History): History | null {
     (tail.includes("[") || tail.includes("]:")) && text.includes("]:") && definitionStart.test(text)
       ? text.indexOf("[")
       : -1;
+  // GFM numbers footnotes across the reply and generates a single footer.
+  if (gfm && reference >= 0 && text.includes("[^")) return prefix ? null : history;
   // Keep earlier parts mounted when a definition reaches across a cut.
   if (history.prefix && reference >= 0 && reference <= history.prefix.length) return null;
   const through = reference < 0 ? -1 : Math.max(text.lastIndexOf("["), text.lastIndexOf("]:"));
@@ -311,61 +321,75 @@ function advance(text: string, history: History): History | null {
   };
 }
 
-/** Pass the complete Markdown source on each update. Use one React key per reply. */
-export const Galley = memo(function Galley({
-  content,
-  children,
-  streaming = true,
-  components,
-  remarkPlugins,
-  rehypePlugins,
-  ...options
-}: GalleyProps) {
-  const text = content ?? children ?? "";
-  const [hasStreamed, setHasStreamed] = useState(streaming);
-  if (streaming && !hasStreamed) setHasStreamed(true);
-  // Plugin pipelines and filters can observe the whole document. Empty
-  // plugin lists (common with conditional integrations) change nothing.
-  if (
-    !hasStreamed ||
-    remarkPlugins?.length ||
-    rehypePlugins?.length ||
-    Object.values(options).some((value) => value != null)
-  ) {
-    return (
-      <Markdown
-        components={components}
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        {...options}
-      >
-        {text}
-      </Markdown>
-    );
-  }
-  return <Streaming text={text} components={components} />;
-});
+export function createMarkdown(gfm?: Plugins[number]) {
+  const plugins = gfm ? [gfm] : [];
+  return memo(function Galley({
+    content,
+    children,
+    streaming = true,
+    components,
+    remarkPlugins,
+    rehypePlugins,
+    ...options
+  }: GalleyProps) {
+    const text = content ?? children ?? "";
+    const [hasStreamed, setHasStreamed] = useState(streaming);
+    if (streaming && !hasStreamed) setHasStreamed(true);
+    // Only the unconfigured GFM preset has known section boundaries.
+    // Other plugins and filters can observe the whole document.
+    if (
+      !hasStreamed ||
+      (remarkPlugins?.length && (remarkPlugins.length !== 1 || remarkPlugins[0] !== gfm)) ||
+      rehypePlugins?.length ||
+      Object.values(options).some((value) => value != null)
+    ) {
+      if (
+        gfm &&
+        !remarkPlugins?.some((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === gfm)
+      ) {
+        remarkPlugins = [gfm, ...(remarkPlugins ?? [])];
+      }
+      return (
+        <Markdown
+          components={components}
+          remarkPlugins={remarkPlugins}
+          rehypePlugins={rehypePlugins}
+          {...options}
+        >
+          {text}
+        </Markdown>
+      );
+    }
+    return <Streaming text={text} components={components} plugins={plugins} />;
+  });
+}
 
-export default Galley;
-
-function Streaming({ text, components }: { text: string; components: Options["components"] }) {
-  const [history, setHistory] = useState(() => advance(text, empty) ?? empty);
-  const next = advance(text, history);
+function Streaming({ text, components, plugins }: Rendering & { text: string }) {
+  const gfm = plugins.length > 0;
+  const [history, setHistory] = useState(() => advance(text, empty, gfm) ?? empty);
+  const next = advance(text, history, gfm);
   if (next && next !== history) setHistory(next);
-  const linked = !next ? resolveLinks(text, history) : undefined;
+  const linked = !next ? resolveLinks(text, history, plugins) : undefined;
 
   const parts = useMemo(
     () =>
       history.parts.map((part, index) => (
-        <Part key={index} {...part} linked={linked?.[index]} components={components} />
+        <Part
+          key={index}
+          {...part}
+          linked={linked?.[index]}
+          components={components}
+          plugins={plugins}
+        />
       )),
-    [history, components, linked],
+    [history, components, plugins, linked],
   );
   const offset = history.prefix.length;
   return [
     ...parts,
     <Part
       key={parts.length}
+      plugins={plugins}
       linked={linked?.[parts.length]}
       text={section(text, offset)}
       offset={offset}

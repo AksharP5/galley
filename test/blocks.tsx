@@ -1,6 +1,8 @@
 import { memo } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
+import Gfm from "@aksharp5/galley/gfm";
+import remarkGfm from "remark-gfm";
 import Galley from "@aksharp5/galley/markdown";
 import Markdown from "react-markdown";
 import type { Components } from "react-markdown";
@@ -43,6 +45,16 @@ Object.assign(window, {
       const active = reply(content, streaming, -1);
       root.render(history ? [...history.map((text, i) => reply(text, false, i)), active] : active);
     });
+  },
+  gfm(text: string, baseline = false) {
+    const Renderer = baseline ? Markdown : Gfm;
+    flushSync(() =>
+      root.render(
+        <Renderer components={components} remarkPlugins={[remarkGfm]}>
+          {text}
+        </Renderer>,
+      ),
+    );
   },
   batch(blocks: string[], streaming: boolean) {
     flushSync(() =>

@@ -180,6 +180,25 @@ try {
     }
   });
 
+  // A footnote can refer back across several previously rendered sections.
+  const gfm = await page.evaluate(() => {
+    const first = "Read www.example.test.\n\nKeep **reading**.";
+    const table = first + "\n\nA | B\n--- | ---\nX | ~~old~~";
+    const list = table + "\n\n- [x] Complete\n- [ ] Check[^a]";
+    const steps = [first, table, list, list + "\n\n[^a]: A note.\n\n    Continued."];
+    const render = (source, baseline) => {
+      window.gfm(source, baseline);
+      return document.querySelector("main").innerHTML;
+    };
+    const expected = steps.map((text) => render(text, true));
+    for (const [i, text] of steps.entries()) {
+      if (render(text, false) !== expected[i]) throw new Error("GFM mismatch: " + text);
+      if (i === 0) document.querySelector("button").focus();
+    }
+    return document.activeElement.textContent;
+  });
+  assert.equal(gfm, "reading");
+
   const fence = await page.evaluate(() => {
     const opening = "See [the diff](/diff).\r\n\r\n- Review\r\n- Apply\r\n\r\n```ts\r\n";
     const first = "const value = cache.get(id);\r\n";
