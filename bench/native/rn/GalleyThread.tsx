@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSharedValue } from "react-native-reanimated";
 import { ThreadFeed, type ThreadFeedProps } from "./features/threads/ThreadFeed";
 import { THREAD_CONTENT_READY } from "./features/threads/threadContentPresentation";
+import { replay } from "./replay";
 import { createStream } from "./galley";
 
 const threadId = ThreadId.make("fixture");
@@ -46,6 +47,7 @@ export function WorkspaceRootScreen() {
 
   useEffect(() => {
     const stream = createStream(setReply);
+    let stopReplay: (() => void) | undefined;
     let end = 0;
     function next() {
       stream.push(row("assistant", answer.slice(0, ++end), true));
@@ -55,11 +57,13 @@ export function WorkspaceRootScreen() {
       }
       // Only finish supplies the value. An older queued frame must never replace it.
       stream.finish(row("assistant", answer + "60;\n```", false));
+      stopReplay = replay((text, streaming) => setReply(row("assistant", text, streaming)));
     }
     let timer = setTimeout(next, 3500);
     return () => {
       clearTimeout(timer);
       stream.cancel();
+      stopReplay?.();
     };
   }, []);
 

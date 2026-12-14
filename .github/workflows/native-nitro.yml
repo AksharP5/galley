@@ -79,7 +79,8 @@ jobs:
             > "$RUNNER_TEMP/reply.log" 2>&1 || status=$?
           tail -60 "$RUNNER_TEMP/reply.log"
           xcrun xcresulttool get test-results summary --path "$result"
-          exit "$status"
+          if (( status )); then exit "$status"; fi
+          bash "$GITHUB_WORKSPACE/bench/native/samples.sh" "$result"
       - name: Build Android release app and instrumentation
         if: runner.os == 'Linux'
         run: |

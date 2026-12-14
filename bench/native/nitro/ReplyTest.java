@@ -48,6 +48,11 @@ public class ReplyTest {
         settled = complete ? settled + 1 : 0;
         if (settled == 5) {
           assertTrue("Missing draft or stream: initial=" + initial + ", partial=" + partial, initial && partial);
+          Samples.measure(() -> {
+            text.setLength(0);
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> collect(root.get(), text));
+            return text.toString();
+          });
           return;
         }
         SystemClock.sleep(100);

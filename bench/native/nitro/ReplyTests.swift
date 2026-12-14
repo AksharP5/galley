@@ -33,6 +33,9 @@ final class ReplyTests: XCTestCase {
         XCTAssertTrue(initial && partial, "Missing draft or stream, initial=\(initial), partial=\(partial)")
         XCTAssertTrue(seen.contains("seconds = 60;"), "Missing accessible code in \(seen)")
         XCTAssertFalse(seen.contains("Calculating"))
+        try await measureReplies {
+          windows.map { self.visibleText($0, in: $0) }.joined(separator: " ")
+        }
         return
       }
       try await Task.sleep(nanoseconds: 100_000_000)

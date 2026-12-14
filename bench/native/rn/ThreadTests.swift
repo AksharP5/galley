@@ -41,6 +41,13 @@ final class ThreadTests: XCTestCase {
                 XCTAssertTrue(text.contains("Wrap lines"), "Missing code wrap action")
                 XCTAssertTrue(text.contains("Copy"), "Missing code copy action")
                 XCTAssertFalse(visible.contains("Calculating"))
+                try await measureReplies {
+                    text.removeAll()
+                    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                        for window in scene.windows { self.collect(window, &text) }
+                    }
+                    return text.joined(separator: " ")
+                }
                 return
             }
             try await Task.sleep(nanoseconds: 100_000_000)

@@ -19,6 +19,7 @@ import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
 } from "../../../packages/client-runtime/src/state/threadState.ts";
+import { replay } from "./replay.ts";
 import { createStream } from "./galley.ts";
 import { appAtomRegistry } from "./state/registry.ts";
 
@@ -27,8 +28,7 @@ const question = v2MessageRow("How many seconds are in a minute?", 0);
 const answer = "**Sixty seconds** in one minute.\n\n```ts\nconst seconds = ";
 const complete = answer + "60;\n```\n\nVerified.";
 
-function snapshot(text: string, sequence: number) {
-  const streaming = text !== complete;
+function snapshot(text: string, sequence: number, streaming = text !== complete) {
   const updatedAt = makeUnsafe(v2Now.epochMilliseconds + sequence * 20);
   const message = {
     threadId: v2ThreadId,
@@ -81,6 +81,7 @@ export const replyAtom = Atom.make(snapshot("**Calculating** the answer", 0));
 export function startReply() {
   let sequence = 0;
   const stream = createStream<string>((text) => appAtomRegistry.set(replyAtom, snapshot(text, ++sequence)));
+  let stopReplay: (() => void) | undefined;
   let end = 0;
   function next() {
     stream.push(answer.slice(0, ++end));
@@ -89,10 +90,12 @@ export function startReply() {
       return;
     }
     stream.finish(complete);
+    stopReplay = replay((text, streaming) => appAtomRegistry.set(replyAtom, snapshot(text, ++sequence, streaming)));
   }
   let timer = setTimeout(next, 3500);
   return () => {
     clearTimeout(timer);
     stream.cancel();
+    stopReplay?.();
   };
 }

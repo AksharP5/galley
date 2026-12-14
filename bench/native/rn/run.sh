@@ -11,7 +11,7 @@ git fetch -q --depth 1 https://github.com/pingdotgg/t3code.git "$revision"
 git checkout -q --detach FETCH_HEAD
 pnpm --filter @t3tools/mobile... --filter @t3tools/scripts... install --frozen-lockfile
 cd apps/mobile
-cp "$here/GalleyThread.tsx" src/
+cp "$here/GalleyThread.tsx" "$here/../replay.ts" src/
 cp "$here/../../../src/index.ts" src/galley.ts
 node --input-type=module <<'JS'
 import { readFileSync, writeFileSync } from "node:fs";
@@ -29,12 +29,13 @@ if [[ $1 == ios ]]; then
   pod install
   export GEM_HOME="$work/gems"
   gem install xcodeproj -v 1.27.0 --no-document
-  cp "$here/ThreadTests.swift" .
+  cat "$here/ThreadTests.swift" "$here/../Samples.swift" > ThreadTests.swift
   ruby "$here/tests.rb"
   xcodebuild test -workspace T3Code.xcworkspace -scheme GalleyNative -configuration Release \
     -destination 'platform=iOS Simulator,name=iPhone 17' -quiet ONLY_ACTIVE_ARCH=YES \
     -resultBundlePath "$work/Thread.xcresult"
   xcrun xcresulttool get test-results summary --path "$work/Thread.xcresult"
+  bash "$here/../samples.sh" "$work/Thread.xcresult"
 else
   cd android
   export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
@@ -46,6 +47,7 @@ else
   df -h .
   mkdir -p app/src/androidTest/java
   cp "$here/ThreadTest.java" app/src/androidTest/java/
+  sed 's/^package fixture;/package com.t3tools.t3code;/' "$here/../Samples.java" > app/src/androidTest/java/Samples.java
   cat >> app/build.gradle <<'GRADLE'
 
 android {

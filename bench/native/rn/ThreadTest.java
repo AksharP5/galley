@@ -52,6 +52,11 @@ public class ThreadTest {
                         started && streamed);
                     assertTrue("Missing code wrap action", text.indexOf("Wrap lines") >= 0);
                     assertEquals(-1, text.indexOf("Calculating"));
+                    Samples.measure(() -> {
+                      text.setLength(0);
+                      InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> collect(root.get(), text));
+                      return text.toString();
+                    });
                     return;
                 }
                 Thread.sleep(100);

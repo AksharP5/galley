@@ -12,13 +12,18 @@ const testPath = "android/app/src/androidTest/java/com/t3tools/nitrotrial";
 mkdirSync(testPath, { recursive: true });
 for (const [source, target] of [
   ["../../../src/index.ts", "src/galley.ts"],
+  ["../replay.ts", "src/replay.ts"],
   ["reply.ts", "src/reply.ts"],
   ["ReplyTests.swift", "ios/ReplyTests.swift"],
+  ["../Samples.java", testPath + "/Samples.java"],
   ["ReplyTest.java", testPath + "/ReplyTest.java"],
 ]) {
   copyFileSync(join(import.meta.dirname, source), target);
 }
 
+appendFileSync("ios/ReplyTests.swift", readFileSync(join(import.meta.dirname, "../Samples.swift")));
+replace(testPath + "/Samples.java", "package fixture;", "package com.t3tools.nitrotrial;");
+replace("src/replay.ts", '"./galley"', '"./galley.ts"');
 replace("src/index.tsx", /void import\("\.\/state\/cloud.ts"\)[^;]+;/, "return;");
 replace("src/App.tsx", / *<(Welcome|ConnectDeviceApproval|WidgetSync)Coordinator \/>\n/g, "");
 replace("src/App.tsx", "component={TabsScreen}", "component={ThreadScreen}");
