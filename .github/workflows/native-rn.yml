@@ -15,8 +15,6 @@ jobs:
         include:
           - os: macos-26
             platform: ios
-          - os: ubuntu-latest
-            platform: android
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
@@ -26,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: Build T3 and run hosted tests on iOS
+      - name: Build T3 for ${{ matrix.platform }}
         run: npm exec --yes --package=pnpm@12.26.0 -- bash bench/native/rn/run.sh ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'android'

@@ -3,8 +3,9 @@ set -euo pipefail
 [[ ${1:-} == ios || ${1:-} == android ]] || { echo "Usage: $0 ios|android" >&2; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
 revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
-work=$(mktemp -d)
-cd "$work"
+# Expo Widgets emits absolute imports. Metro resolves them against the physical checkout path.
+cd -P "$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/t3.XXXXXXXX")"
+work=$PWD
 git init -q
 git fetch -q --depth 1 https://github.com/pingdotgg/t3code.git "$revision"
 git checkout -q --detach FETCH_HEAD
