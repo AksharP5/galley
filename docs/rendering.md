@@ -43,7 +43,9 @@ Keep the empty last item when the source ends in a newline. For highlighting, pa
 
 ## Server rendering
 
-Use the same component, source and streaming flag on the server and client. Galley splits plain code into text nodes to preserve selection. React’s `renderToString` may insert invisible `<!-- -->` separators between them. Read the code with `textContent` or use the original source for copying.
+Use the same component, source and streaming flag on the server and client. Galley renders a code block as one string on the server. As tokens arrive in the browser, it updates the changed text at the end so readers can keep a selection in the unchanged part. Custom paragraph and code renderers control their own text.
+
+React can pause layout effects and refs in a hidden `<Activity>`. The text catches up when the reply becomes visible. Use the message source for search and copy while the reply is hidden.
 
 ## Optional frame scheduling
 

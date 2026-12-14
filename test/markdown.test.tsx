@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Children, isValidElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import Markdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -68,6 +68,11 @@ test("fences keep literal text, highlighter input and original positions", () =>
       ).toBe(expected);
     }
   }
+});
+
+test("server-rendered code matches react-markdown without separators between lines", () => {
+  const text = "Example.\r\n\r\n```html\r\n<div>\r\n  Contents\r\n</div>";
+  expect(renderToString(<Galley>{text}</Galley>)).toBe(renderToString(<Markdown>{text}</Markdown>));
 });
 
 test("literal text and ambiguous block boundaries agree with react-markdown", () => {

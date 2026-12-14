@@ -247,10 +247,11 @@ try {
     const tail = "if (value < 3) return;\n";
     window.render(["Waiting"], false);
     window.markdown("", false);
-    window.markdown(opening + first, true);
+    window.markdown(opening + "const value", true);
     const code = document.querySelector("code");
     const selection = getSelection();
-    selection.setBaseAndExtent(code.firstChild, 6, code.firstChild, 11);
+    selection.setBaseAndExtent(code.firstChild, 11, code.firstChild, 6);
+    window.markdown(opening + "const value =", true);
     window.markdown(opening + source, true);
     window.markdown(opening + source + tail, true);
     for (const suffix of ["`", "``", "```\n"]) {
@@ -258,17 +259,39 @@ try {
     }
     window.markdown(opening + source + tail + "```\n\nDone.", false);
     const selected = selection.toString();
+    const backward = selection.anchorOffset > selection.focusOffset;
     const retained = code === document.querySelector("code");
     selection.selectAllChildren(code);
     const copied = selection.toString();
     window.markdown(opening + source + tail + "```\n\nDone.", false, true);
     selection.selectAllChildren(document.querySelector("code"));
-    return { selected, retained, copied, expected: selection.toString(), exact: code.textContent === source + tail };
+    return { selected, backward, retained, copied, expected: selection.toString(), exact: code.textContent === source + tail };
   });
   assert.equal(fence.selected, "value");
+  assert.equal(fence.backward, true);
   assert.equal(fence.exact, true);
   assert.equal(fence.copied, fence.expected);
   assert.equal(fence.retained, true);
+
+  // A host can replace quoted code with a placeholder while it detects the language.
+  const quoted = await page.evaluate(() => {
+    const read = (source) => {
+      window.quoted("> ```" + source);
+      return document.querySelector("blockquote code")?.dataset.copied;
+    };
+    return [read("\n> first"), read("ts\n> first"), read("ts\n> first\n> second"), read("\n> first")];
+  });
+  assert.deepEqual(quoted, ["Loading", "first\n", "first\nsecond\n", "Loading"]);
+
+  // A hidden React tree can commit new props without running layout effects.
+  const completed = "Checking. All done.\n\n## Results";
+  await page.evaluate((reply) => {
+    window.background("Checking.", false);
+    window.background(reply, true);
+  }, completed);
+  await page.waitForFunction(() => document.querySelector("h2")?.textContent === "Results");
+  await page.evaluate((reply) => window.background(reply, false), completed);
+  assert.equal(await page.locator("p").innerText(), "Checking. All done.");
 
   await page.route("https://example.test/**", (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);

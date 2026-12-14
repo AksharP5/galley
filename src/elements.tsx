@@ -1,11 +1,9 @@
 "use client";
 
-import { cloneElement, Component, createRef, isValidElement, useState } from "react";
+import { cloneElement, Component, isValidElement, useState } from "react";
 import type { ComponentProps } from "react";
 import type { ExtraProps } from "react-markdown";
 
-// React resets the native selection when it appends to a text node or
-// replaces it as a paragraph gains its first inline element.
 function textPoint(node: Node, offset: number) {
   // Formatting can replace the text node itself. Its preceding sibling
   // still identifies the slot, and the prefix guards against edits.
@@ -23,10 +21,13 @@ function textPoint(node: Node, offset: number) {
 
 type ParagraphProps = ComponentProps<"p"> & ExtraProps;
 export class Paragraph extends Component<ParagraphProps, Record<string, never>, () => void> {
-  private readonly element = createRef<HTMLParagraphElement>();
+  private element: HTMLParagraphElement | null = null;
+  private readonly initial = typeof this.props.children === "string" ? this.props.children : "";
 
-  getSnapshotBeforeUpdate() {
-    const el = this.element.current;
+  getSnapshotBeforeUpdate(previous: ParagraphProps) {
+    if (typeof previous.children === "string" && typeof this.props.children === "string")
+      return null;
+    const el = this.element;
     if (!el || el.isContentEditable) return null;
     const selection = el.ownerDocument.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
@@ -58,50 +59,71 @@ export class Paragraph extends Component<ParagraphProps, Record<string, never>, 
   }
 
   render() {
-    const { node, ...props } = this.props;
-    return <p {...props} ref={this.element} />;
+    const { node, children, ...props } = this.props;
+    const plain = typeof children === "string";
+    return (
+      <p
+        {...props}
+        ref={(el) => {
+          this.element = el;
+          if (el && plain) updateText(el, children);
+        }}
+      >
+        {plain ? this.initial : children}
+      </p>
+    );
   }
 }
 
-// Markdown supplies a trailing newline even while the last line is still changing.
-// Give that line its own text node. Keep complete lines that arrive together in
-// one node, so selecting code survives an append without a React child per token.
-function CodeLines({ text }: { text: string }) {
-  const end = text.lastIndexOf("\n", text.length - 2) + 1;
-  const [cuts, setCuts] = useState<number[]>(() => (end ? [end] : []));
-  const previous = cuts.at(-1) ?? 0;
-  if (end > previous) {
-    // Keep the former last line separate even when a whole batch follows it.
-    const first = text.indexOf("\n", previous) + 1;
-    setCuts(first < end ? [...cuts, first, end] : [...cuts, end]);
-  } else if (end < previous) {
-    // The third closing backtick removes the first two from the code.
-    // Keep earlier text nodes intact when the visible code gets shorter.
-    const retained = cuts.filter((cut) => cut < end && text[cut - 1] === "\n");
-    if (end) retained.push(end);
-    setCuts(retained);
+function isText(node: ChildNode | null): node is Text {
+  return node?.nodeType === Node.TEXT_NODE;
+}
+
+// React renders the initial text, including on the server. Ref callbacks
+// update only the changed suffix, even when a hidden reply becomes visible.
+// Replacing the whole node would collapse the reader's selection.
+function updateText(el: Element, text: string) {
+  const before = el.textContent;
+  if (before === text) return;
+  if (text.slice(0, before.length) === before) {
+    const tail = el.lastChild;
+    const suffix = text.slice(before.length);
+    // Bound the amount of code laid out again when a token arrives.
+    // A paragraph needs one text node if formatting later replaces it.
+    if (isText(tail) && (tail.length < 512 || el.tagName === "P")) tail.appendData(suffix);
+    else el.append(suffix);
+    return;
   }
-  const parts = [];
-  let start = 0;
-  for (const cut of cuts) {
-    if (text[cut - 1] !== "\n") continue; // A correction moved this line break.
-    // The synthetic LF can become a real CRLF. Keep the separator with the
-    // following text so this change leaves the selected line untouched.
-    const next = cut - (text[cut - 2] === "\r" ? 2 : 1);
-    parts.push(text.slice(start, next));
-    start = next;
+
+  // Markdown supplies a final newline even while the last line is changing.
+  // A correction or a closing fence can also remove several lines.
+  let same = before.length - 1;
+  if (text.slice(0, same) !== before.slice(0, same)) {
+    same = 0;
+    while (same < before.length && before[same] === text[same]) same++;
   }
-  parts.push(text.slice(start, -1), text.slice(-1));
-  return parts;
+  let remove = before.length - same;
+  while (isText(el.lastChild)) {
+    const tail = el.lastChild;
+    if (tail.length > remove) {
+      tail.replaceData(tail.length - remove, remove, text.slice(same));
+      return;
+    }
+    remove -= tail.length;
+    tail.remove();
+  }
+  el.textContent = text;
 }
 
 export function CodeBlock({ node, children, ...props }: ComponentProps<"pre"> & ExtraProps) {
-  if (
-    isValidElement<ComponentProps<"code">>(children) &&
-    children.type === "code" &&
-    typeof children.props.children === "string"
-  ) {
-    children = cloneElement(children, {}, <CodeLines text={children.props.children} />);
+  const code = isValidElement<ComponentProps<"code">>(children) ? children : undefined;
+  const text = code?.props.children;
+  const [initial] = useState(typeof text === "string" ? text : "");
+  if (code?.type === "code" && typeof text === "string") {
+    const ref = (el: HTMLElement | null) => {
+      if (el) updateText(el, text);
+    };
+    children = cloneElement(code, { ref }, initial);
   }
   return <pre {...props}>{children}</pre>;
 }

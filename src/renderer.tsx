@@ -1,6 +1,6 @@
 "use client";
 
-import type { Root } from "hast";
+import type { Element, Root } from "hast";
 import type { Paragraph as MarkdownParagraph, Root as MarkdownRoot, Text } from "mdast";
 import { memo, useMemo, useState } from "react";
 import Markdown from "react-markdown";
@@ -118,7 +118,7 @@ function resolveLinks(text: string, parts: Section[], plugins: Plugins): Section
       rehypePlugins: [
         () => (root: Root) => {
           blocks ??= split(root.children);
-          root.children = blocks[index]!;
+          root.children = blocks[index]!.slice();
           wrapRows(root);
         },
       ],
@@ -130,19 +130,37 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
   // Existing row elements can only be reused with the same component mappings.
   return useMemo(() => {
     const customCode = Boolean(components?.pre || components?.code);
+    // A host can inspect or clone its JSX children and attach refs. Only
+    // manage the text of native paragraphs and code outside those subtrees.
+    function prepare(parent: Root | Element) {
+      for (let i = 0; i < parent.children.length; i++) {
+        const child = parent.children[i]!;
+        if (child.type !== "element") continue;
+        const tag = child.tagName;
+        if (components && Object.hasOwn(components, tag)) continue;
+        if (tag === "p" || (tag === "pre" && !customCode)) {
+          parent.children[i] = { ...child, tagName: "galley-" + tag };
+        } else if (/^(?:blockquote|li|(?:galley-)?[ou]l|section)$/.test(tag)) {
+          const container = { ...child, children: child.children.slice() };
+          prepare(container);
+          parent.children[i] = container;
+        }
+      }
+    }
     return {
       plugins,
+      prepare: () => prepare,
       customCode,
       positions: Boolean(components),
       paragraph: paragraph(Boolean(components?.p)),
       parseRows: createRowParser(plugins),
       components: {
-        p: Paragraph,
+        "galley-p": Paragraph,
+        "galley-pre": CodeBlock,
         ...components,
         "galley-ul": RowContainer,
         "galley-ol": RowContainer,
         "galley-table": RowContainer,
-        ...(customCode ? {} : { pre: CodeBlock }),
       },
     };
   }, [components, plugins]);
@@ -174,7 +192,11 @@ const Part = memo(function Part({
   return (
     <>
       {!linked && offset > 0 && "\n"}
-      <Markdown {...source} components={renderer.components} />
+      <Markdown
+        {...source}
+        components={renderer.components}
+        rehypePlugins={[...(source.rehypePlugins ?? []), renderer.prepare]}
+      />
     </>
   );
 });
