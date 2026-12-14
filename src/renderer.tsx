@@ -217,6 +217,8 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
   }, [components, plugins]);
 }
 
+const gfmSyntax = /[~:@&|\\\[]|www\./i;
+
 const Part = memo(function Part({
   text,
   offset,
@@ -231,7 +233,7 @@ const Part = memo(function Part({
   if (!source) {
     // GFM needs a table delimiter, task, footnote, strike or autolink.
     // Escapes and character references can introduce autolink punctuation.
-    const gfm = !code && plugins.length && /[~:@&|\\\[]|www\./i.test(text) ? plugins : undefined;
+    const gfm = !code && plugins.length && gfmSyntax.test(text) ? plugins : undefined;
     const plain = !gfm && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
     source = {
       children: code?.header ?? text,
@@ -334,10 +336,10 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       text.indexOf("\n~~~", start) < 0)
   )
     return resolve ? null : history;
-  // On a large first render, keep the paragraphs after the last possible
-  // reference separate. A late definition can then leave them mounted.
-  const marker = prefix ? -1 : text.lastIndexOf("[");
-  let afterReference: Boundary | undefined;
+  // On the first render, keep prose after the last link or GFM syntax
+  // separate. It can skip both the extra parser and later link resolution.
+  const marker = prefix ? -1 : plugins.length ? text.search(gfmSyntax) : text.lastIndexOf("[");
+  let afterSyntax: Boundary | undefined;
   let lines = history.lines;
   let last: Boundary | undefined;
   let open: string | undefined;
@@ -372,12 +374,13 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       open = fence.exec(line)?.[1];
       if (content && (open || (blank && !continuation.test(line)))) {
         last = { end: contentEnd, offset: start, lines };
-        if (marker >= 0 && start > marker) afterReference ??= last;
+        if (marker >= 0 && start > marker) afterSyntax ??= last;
       }
       blank = false;
       if (!content && !definitions && /\S/.test(line)) content = true;
       if (!open && ambiguous.test(line) && !prose.test(line)) break;
     }
+    if (afterSyntax && plugins.length && gfmSyntax.test(line)) afterSyntax = undefined;
     if (!blank) contentEnd = lineEnd;
     if (end < 0) break;
     start = end + 1;
@@ -386,7 +389,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   if (!last) return resolve ? null : history;
   // Parse existing history in one pass rather than mounting a component per paragraph.
   const offset = history.prefix.length;
-  const first = afterReference ?? last;
+  const first = afterSyntax ?? last;
   const parts = history.parts.concat({
     text: section(text, offset, first.end),
     offset,
