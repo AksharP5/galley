@@ -15,8 +15,6 @@ jobs:
         include:
           - platform: ios
           - platform: android
-            variant: stock
-          - platform: android
             variant: accessible
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 45
@@ -44,7 +42,7 @@ jobs:
         run: |
           git init -q "$RUNNER_TEMP/t3"
           cd "$RUNNER_TEMP/t3"
-          git fetch --depth 1 https://github.com/pingdotgg/t3code.git cbbafdc59cb278ec7524739c5f649c1ef6f4c0f8
+          git fetch --depth 1 https://github.com/pingdotgg/t3code.git 688d971d06951f9dd8103e895293726e4dfd7a33
           git checkout --detach FETCH_HEAD
           npm exec --yes --package=pnpm@12.26.0 -- pnpm --filter @t3tools/mobile-nitro... install --frozen-lockfile
           cd apps/mobile-nitro

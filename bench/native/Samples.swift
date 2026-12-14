@@ -2,11 +2,11 @@
 extension XCTestCase {
   @MainActor
   func measureReplies(read: @escaping @MainActor () -> String) async throws {
-    let sample = try NSRegularExpression(pattern: #"(Sample [0-9] at [0-9]+\. Checked versions:)((?: v[0-9]{2})+)(?: Done([0-9]+))?"#)
+    let sample = try NSRegularExpression(pattern: #"(Sample [0-9]+ [a-z]+ at [0-9]+\. Checked versions:)((?: v[0-9]{2})+)(?: Done([0-9]+))?"#)
     var previous = ""
     var lines = [String]()
     var settled = 0
-    let deadline = Date().addingTimeInterval(45)
+    let deadline = Date().addingTimeInterval(75)
     while Date() < deadline {
       let text = read().split(whereSeparator: \.isWhitespace).joined(separator: " ")
       let now = Int64(Date().timeIntervalSince1970 * 1000)
@@ -21,7 +21,7 @@ extension XCTestCase {
           lines.append("Galley \(now) \(line)")
           previous = line
         }
-        settled = prefix.hasPrefix("Sample 9 ") && finish != "0" ? settled + 1 : 0
+        settled = prefix.hasPrefix("Sample 20 ") && finish != "0" ? settled + 1 : 0
         if settled == 5 { break }
       }
       try await Task.sleep(nanoseconds: 16_000_000)

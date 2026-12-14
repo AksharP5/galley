@@ -10,6 +10,7 @@ import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -41,6 +42,11 @@ public class ReplyTest {
   @Test public void streamingReply() {
     try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
       android.app.UiAutomation accessibility = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+      AtomicInteger largestDescription = new AtomicInteger();
+      accessibility.setOnAccessibilityEventListener(event -> {
+        CharSequence description = event.getContentDescription();
+        if (description != null) largestDescription.accumulateAndGet(description.length(), Math::max);
+      });
       long deadline = SystemClock.elapsedRealtime() + 45000;
       boolean initial = false;
       boolean partial = false;
@@ -66,10 +72,13 @@ public class ReplyTest {
           boolean copy = exposes(window, "Copy");
           boolean code = exposes(window, "const seconds = 60;");
           Log.i("Galley", "Accessible prose=" + prose + " copy=" + copy + " code=" + code);
+          boolean tail = exposes(window, "// End of code");
+          Log.i("Galley", "Long code end=" + tail + " largest event description=" + largestDescription.get());
+          accessibility.setOnAccessibilityEventListener(null);
           String expected = InstrumentationRegistry.getArguments().getString("expectCode");
           if (expected != null) {
             assertTrue("Missing accessibility controls", prose && copy);
-            assertTrue("Code exposure differs", code == Boolean.parseBoolean(expected));
+            assertTrue("Code exposure differs", code == Boolean.parseBoolean(expected) && code == tail);
           }
           Samples.measure(() -> {
             text.setLength(0);

@@ -10,7 +10,7 @@ final class Samples {
   interface Read { String visibleText(); }
 
   static void measure(Read read) {
-    Pattern sample = Pattern.compile("(Sample [0-9] at [0-9]+\\. Checked versions:)((?: v[0-9]{2})+)(?: Done([0-9]+))?");
+    Pattern sample = Pattern.compile("(Sample [0-9]+ [a-z]+ at [0-9]+\\. Checked versions:)((?: v[0-9]{2})+)(?: Done([0-9]+))?");
     String previous = "";
     int settled = 0;
     long deadline = SystemClock.elapsedRealtime() + 120000;
@@ -25,7 +25,7 @@ final class Samples {
           Log.i("Galley", "Galley " + now + " " + line);
           previous = line;
         }
-        settled = line.startsWith("Sample 9 ") && match.group(3) != null ? settled + 1 : 0;
+        settled = line.startsWith("Sample 20 ") && match.group(3) != null ? settled + 1 : 0;
         if (settled == 5) return;
       }
       SystemClock.sleep(16);

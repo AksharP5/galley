@@ -32,7 +32,10 @@ export const route: DetailRoutes["Thread"] = {
 };
 const question = v2MessageRow("How many seconds are in a minute?", 0);
 const answer = "**Sixty seconds** in one minute.\n\n```ts\nconst seconds = ";
-const complete = answer + "60;\n```\n\nVerified.";
+// Exercise the same horizontal code view beyond the 16 KiB highlight cutoff.
+const longLine = "// " + "abcdef".repeat(1024) + "\n";
+const code = answer + "60;\n";
+const complete = code + longLine.repeat(4) + "// End of code\n```\n\nVerified.";
 
 function snapshot(text: string, sequence: number, streaming = text !== complete) {
   const updatedAt = makeUnsafe(v2Now.epochMilliseconds + sequence * 20);
@@ -90,9 +93,14 @@ export function startReply() {
   let stopReplay: (() => void) | undefined;
   let end = 0;
   function next() {
-    stream.push(answer.slice(0, ++end));
-    if (end < answer.length) {
+    if (++end < answer.length) {
+      stream.push(answer.slice(0, end));
       timer = setTimeout(next, 20);
+      return;
+    }
+    if (end < answer.length + 5) {
+      stream.push(code + longLine.repeat(end - answer.length));
+      timer = setTimeout(next, 95);
       return;
     }
     stream.finish(complete);
