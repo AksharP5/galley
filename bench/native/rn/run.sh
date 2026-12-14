@@ -38,6 +38,12 @@ if [[ $1 == ios ]]; then
 else
   cd android
   export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+  # AGP uses RelWithDebInfo even for release. Omit DWARF from intermediate objects
+  # before the linker and Gradle each make another copy of the native libraries.
+  printf '%s\n' '#!/bin/sh' 'exec "$@" -g0' > "$work/compile"
+  chmod +x "$work/compile"
+  export CMAKE_C_COMPILER_LAUNCHER="$work/compile" CMAKE_CXX_COMPILER_LAUNCHER="$work/compile"
+  df -h .
   mkdir -p app/src/androidTest/java
   cp "$here/ThreadTest.java" app/src/androidTest/java/
   cat >> app/build.gradle <<'GRADLE'
@@ -52,9 +58,10 @@ dependencies {
 }
 GRADLE
   ./gradlew app:assembleRelease app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64 \
-    --max-workers=2 --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -x lint
+    --max-workers=2 --no-daemon --no-build-cache -Pkotlin.incremental=false -x lint
   out=${RUNNER_TEMP:-$work}/apks
   mkdir -p "$out"
-  cp app/build/outputs/apk/{release,androidTest/release}/*.apk "$out/"
+  mv app/build/outputs/apk/{release,androidTest/release}/*.apk "$out/"
+  df -h .
   echo "Android APKs in $out"
 fi

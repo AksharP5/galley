@@ -13,8 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26
-            platform: ios
+          - os: ubuntu-latest
+            platform: android
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
