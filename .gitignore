@@ -11,3 +11,7 @@ playwright-report/
 *.log
 *.trace
 .DS_Store
+/bench/mobile/ios/Tests/Resources/reply.html
+/bench/mobile/ios/.build/
+/bench/mobile/android/.gradle/
+/bench/mobile/android/build/
