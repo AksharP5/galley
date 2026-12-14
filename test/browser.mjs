@@ -98,17 +98,20 @@ try {
   // paragraph ends, the next block starts and a late definition arrives.
   const paragraph = await page.evaluate(() => {
     window.render(["Waiting"], false);
-    let text = "The code is ready.";
+    let text = "The code";
     window.markdown(text);
     const word = document.querySelector("p").firstChild;
-    getSelection().setBaseAndExtent(word, 4, word, 8);
-    for (const chunk of ["\r", "\n", "\r\n", "- Item", "\r\n\r\n[doc]: /file"]) {
+    getSelection().setBaseAndExtent(word, 8, word, 4);
+    for (const chunk of [" is", " **re", "ady**.", "\r", "\n", "\r\n", "- Item", "\r\n\r\n[doc]: /file"]) {
       text += chunk;
       window.markdown(text);
     }
-    return getSelection().toString();
+    const selected = getSelection().toString();
+    const backward = getSelection().anchorOffset > getSelection().focusOffset;
+    window.markdown(text.replace("code", "file"));
+    return { selected, backward, corrected: getSelection().toString() };
   });
-  assert.equal(paragraph, "code");
+  assert.deepEqual(paragraph, { selected: "code", backward: true, corrected: "" });
 
   const streamed = await page.evaluate(() => {
     const prefix = "Review **changes**.\n\nHere is the [file][link].";

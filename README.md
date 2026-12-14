@@ -58,8 +58,8 @@ import { Galley } from "@aksharp5/galley/markdown";
 
 ## What changes
 
-- **Prose and lists.** Galley keeps independent sections mounted as the next one grows. When a late definition changes an earlier link, Galley resolves the whole reply and keeps unaffected paragraphs mounted.
-- **Code.** Galley keeps finished lines of plain code selectable while new lines arrive. A custom highlighter still receives the full code string. Reuse your `components` object between renders.
+- **Prose and lists.** You can select words in a growing paragraph. Galley also reuses completed items in simple lists. When a late definition changes an earlier link, Galley resolves the whole reply and keeps unaffected paragraphs mounted.
+- **Code.** Galley keeps finished lines of plain code selectable while new lines arrive. A custom highlighter still receives the full code string. If you provide your own `p`, `pre` or `code`, that component controls selection. Reuse your `components` object between renders.
 - **History.** With stable props, unchanged replies skip rendering when the parent updates. Finishing a stream keeps existing sections mounted so readers can keep their selection.
 - **Plugins and filters.** Options that can affect the entire document use the regular `react-markdown` path. Keep these options if your app depends on them. Galley preserves the parser’s URL handling, HTML rules and source positions.
 
