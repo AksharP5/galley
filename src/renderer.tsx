@@ -80,7 +80,7 @@ function resolveLinks(text: string, parts: Section[], plugins: Plugins): Resolve
   let lines = 0;
   const spans = parts.map((part, index, sections) => {
     const next = sections[index + 1];
-    const linked = part.text.includes("[");
+    const linked = part.text.includes("[") && !literalCode(part.text, false);
     const start = source.length;
     const span = { start, offset: part.offset, skipped: part.offset - start, lines, linked };
     if (linked) source += text.slice(part.offset, next?.offset);
@@ -312,6 +312,8 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     (tail.includes("[") || tail.includes("]:")) && text.includes("]:") && definitionStart.test(text)
       ? text.indexOf("[")
       : -1;
+  // Brackets in a standalone code sample cannot change earlier links.
+  if (reference >= 0 && literalCode(tail, false)) return history;
   // Keep earlier parts mounted when a definition reaches across a cut.
   const linkedAcrossParts = prefix.length > 0 && reference >= 0 && reference <= prefix.length;
   // GFM creates one footer for the whole reply, including the live part.
@@ -337,6 +339,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   let open: string | undefined;
   let blank = false;
   let content = false;
+  let closed = false;
   let definitions = false;
   let contentEnd = start;
   while (start < text.length) {
@@ -352,7 +355,10 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     }
     if (open) {
       const close = closer.exec(line)?.[1];
-      if (close && close.startsWith(open)) open = undefined;
+      if (close && close.startsWith(open)) {
+        closed = true;
+        open = undefined;
+      }
     } else if (!line) {
       // Earlier sections already contribute visible content even when
       // the last section contains only definitions.
@@ -364,10 +370,19 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       if (definitions && blank && start > through && !/^[ \t]/.test(line)) definitions = false;
       // A top-level fence can also interrupt a paragraph without a blank line.
       open = fence.exec(line)?.[1];
-      if (content && (open || (blank && !continuation.test(line)))) {
+      // Even across references, a fence can stand alone after visible prose.
+      // A bare definition renders nothing and must not leave a leading newline.
+      const visible =
+        content ||
+        closed ||
+        (open && definitions && start > prefix.length && (linkedAcrossParts || prose.test(tail)));
+      if (visible && (open || (blank && !continuation.test(line)))) {
+        // Keep both ends of a finished example so later links can skip it.
+        if (reference >= 0) beforeSyntax = closed ? last : undefined;
         last = { end: contentEnd, offset: start, lines };
         if (seenSyntax) afterSyntax ??= last;
       }
+      closed = false;
       blank = false;
       if (!content && !definitions && /\S/.test(line)) content = true;
       if (!open && ambiguous.test(line) && !prose.test(line)) break;
@@ -407,7 +422,9 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   return {
     prefix: settled,
     lines: last.lines,
-    ...(resolve ? resolveLinks(settled, parts, plugins) : { parts, footer: history.footer }),
+    ...(resolve || (reference >= 0 && first !== last)
+      ? resolveLinks(settled, parts, plugins)
+      : { parts, footer: history.footer }),
   };
 }
 
