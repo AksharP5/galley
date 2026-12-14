@@ -92,6 +92,26 @@ test("literal text and ambiguous block boundaries agree with react-markdown", ()
   }
 });
 
+test("GFM paragraphs keep source ranges and recognize links as punctuation arrives", () => {
+  const components: Components = {
+    p: ({ node, children }) => (
+      <p data-end={node?.position?.end.offset} data-text={node?.children[0]?.position?.end.offset}>
+        {children}
+      </p>
+    ),
+  };
+  for (const line of ["Résumé partagé \t", "See WWW.example.org", "Mail a@b.test", "Read ~old~"]) {
+    const text = "Earlier.\r\n\r\n" + line;
+    expect(renderToStaticMarkup(<Gfm components={components}>{text}</Gfm>)).toBe(
+      renderToStaticMarkup(
+        <Markdown components={components} remarkPlugins={[remarkGfm]}>
+          {text}
+        </Markdown>,
+      ),
+    );
+  }
+});
+
 test("GFM handles tables, autolinks, saved replies and custom pipelines", () => {
   const text = "See www.example.com and ~old~.\n\n- [x] Ready\n\nA | B\n--- | ---\nX | ~~Y~~";
   const components: Components = {

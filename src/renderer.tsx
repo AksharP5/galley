@@ -58,8 +58,15 @@ function literalCode(text: string, needsPosition: boolean) {
   return { header, restore };
 }
 
+function lineRange(end: number) {
+  return {
+    start: { line: 1, column: 1, offset: 0 },
+    end: { line: 1, column: end + 1, offset: end },
+  };
+}
+
 // Keep React Markdown's paragraph mounted if later text adds formatting.
-// A single literal line needs no tokenizer or source positions.
+// Trailing spaces belong to the paragraph but fall outside its text node.
 const paragraph: Options["remarkPlugins"] = [
   function () {
     this.parser = (text): MarkdownRoot => {
@@ -67,7 +74,13 @@ const paragraph: Options["remarkPlugins"] = [
       while (text[end - 1] === " " || text[end - 1] === "\t") end--;
       return {
         type: "root",
-        children: [{ type: "paragraph", children: [{ type: "text", value: text.slice(0, end) }] }],
+        children: [
+          {
+            type: "paragraph",
+            position: lineRange(text.length),
+            children: [{ type: "text", value: text.slice(0, end), position: lineRange(end) }],
+          },
+        ],
       };
     };
   },
@@ -112,7 +125,6 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
       plugins,
       customCode,
       positions: Boolean(components),
-      plain: !plugins.length && !components?.p,
       parseRows: createRowParser(plugins),
       components: {
         p: Paragraph,
@@ -144,12 +156,15 @@ const Part = memo(function Part({
   const rows = parseRows(linked || code ? undefined : text, offset, lines);
   let source = linked ?? rows;
   if (!source) {
-    const plain = renderer.plain && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
+    // GFM needs a table delimiter, task, footnote, strike or autolink.
+    // Escapes and character references can introduce autolink punctuation.
+    const gfm = !code && plugins.length && /[~:@&|\\\[]|www\./i.test(text) ? plugins : undefined;
+    const plain = !gfm && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
     source = {
       children: code?.header ?? text,
-      remarkPlugins: code ? [...plugins, code.restore] : plain ? paragraph : plugins,
+      remarkPlugins: code ? [code.restore] : plain ? paragraph : gfm,
       rehypePlugins:
-        !plain && (!code || (renderer.positions && offset)) ? [sectionTree(offset, lines)] : undefined,
+        (!plain && !code) || (renderer.positions && offset) ? [sectionTree(offset, lines)] : undefined,
     };
   }
   return (
