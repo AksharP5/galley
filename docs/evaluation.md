@@ -17,28 +17,29 @@ Each cell shows **`react-markdown` → Galley** in milliseconds. Timing begins w
 
 | Reply | Open | 24 updates | p95 update | Finish |
 | --- | ---: | ---: | ---: | ---: |
-| One plain paragraph | 0.50 → 0.50 | 11.70 → 9.50 | 0.60 → 0.50 | 0.40 → 0.30 |
-| Short GFM reply with custom paragraphs | 0.50 → 0.40 | 14.05 → 9.05 | 0.70 → 0.55 | 0.55 → 0.40 |
-| One formatted paragraph and a short reply | 0.65 → 0.65 | 13.30 → 9.95 | 0.70 → 0.55 | 0.50 → 0.35 |
-| One 13,600-character paragraph | 3.60 → 1.80 | 65.80 → 25.75 | 2.95 → 1.20 | 2.60 → 1.10 |
-| 260 formatted paragraphs | 13.80 → 9.40 | 202.55 → 15.45 | 10.10 → 0.70 | 7.60 → 0.70 |
-| Same 260 paragraphs with Windows line endings | 13.50 → 9.20 | 190.80 → 14.85 | 8.45 → 0.70 | 7.65 → 0.70 |
-| Link, list and code before 260 paragraphs | 14.70 → 9.95 | 216.05 → 14.15 | 9.80 → 0.70 | 8.70 → 0.55 |
-| TypeScript generic before 260 paragraphs | 14.45 → 9.45 | 201.90 → 13.20 | 9.50 → 0.70 | 8.05 → 0.60 |
-| Mapped type in a fence before 260 paragraphs | 14.10 → 9.60 | 206.55 → 14.20 | 9.45 → 0.70 | 8.10 → 0.50 |
-| GFM table and tasks before 260 paragraphs | 21.50 → 10.60 | 355.05 → 11.95 | 16.75 → 0.60 | 14.10 → 0.40 |
-| GFM table growing from 190 to 214 rows | 18.05 → 10.60 | 340.75 → 37.50 | 16.20 → 1.75 | 13.45 → 0.40 |
-| List growing from 320 to 344 items | 23.90 → 15.40 | 335.15 → 32.55 | 15.50 → 1.50 | 14.25 → 0.85 |
-| Ten new paragraphs per update | 0.55 → 0.60 | 125.70 → 29.45 | 8.90 → 1.40 | 8.30 → 0.70 |
-| Appending lines inside a 1,000-line fence | 9.55 → 4.40 | 194.40 → 54.30 | 10.30 → 2.45 | 4.20 → 0.50 |
-| Link defined at the end of a long reply | 14.95 → 9.80 | 222.95 → 15.45 | 10.95 → 0.70 | 9.50 → 1.45 |
-| More text after a late link definition | 13.65 → 9.20 | 227.65 → 16.65 | 10.50 → 0.80 | 8.85 → 0.70 |
-| Second footnote reference after 260 paragraphs | 20.45 → 10.05 | 373.25 → 33.00 | 17.30 → 1.55 | 14.85 → 1.25 |
-| One live reply below 40 saved replies | 3.80 → 2.30 | 60.80 → 11.60 | 2.75 → 0.60 | 2.45 → 0.50 |
+| One plain paragraph | 0.60 → 0.45 | 13.55 → 11.90 | 0.65 → 0.65 | 0.45 → 0.35 |
+| Short GFM reply with custom paragraphs | 0.60 → 0.60 | 14.70 → 11.35 | 0.70 → 0.60 | 0.55 → 0.45 |
+| One formatted paragraph and a short reply | 0.80 → 0.70 | 15.80 → 11.60 | 0.75 → 0.55 | 0.60 → 0.40 |
+| One 13,600-character paragraph | 3.00 → 1.60 | 58.05 → 24.55 | 2.60 → 1.10 | 2.25 → 1.00 |
+| 260 formatted paragraphs | 15.30 → 8.35 | 177.85 → 14.35 | 8.65 → 0.65 | 7.05 → 0.50 |
+| Same 260 paragraphs with Windows line endings | 14.35 → 8.15 | 179.85 → 14.00 | 8.35 → 0.75 | 6.95 → 0.60 |
+| Link, list and code before 260 paragraphs | 14.10 → 8.85 | 199.80 → 14.75 | 9.25 → 0.70 | 8.30 → 0.50 |
+| TypeScript generic before 260 paragraphs | 14.10 → 7.95 | 181.60 → 14.55 | 8.40 → 0.70 | 7.30 → 0.60 |
+| Mapped type in a fence before 260 paragraphs | 13.25 → 8.55 | 203.90 → 15.35 | 10.10 → 0.70 | 7.85 → 0.50 |
+| GFM table and tasks before 260 paragraphs | 20.10 → 9.95 | 336.10 → 14.55 | 15.10 → 0.70 | 13.15 → 0.60 |
+| GFM table growing from 190 to 214 rows | 18.45 → 10.35 | 322.70 → 43.55 | 16.25 → 2.00 | 13.30 → 0.70 |
+| List growing from 320 to 344 items | 22.40 → 14.30 | 318.20 → 37.15 | 16.05 → 1.70 | 13.50 → 1.10 |
+| Ten new paragraphs per update | 0.60 → 0.60 | 118.05 → 30.00 | 8.20 → 1.40 | 7.80 → 0.75 |
+| Appending lines inside a 1,000-line fence | 7.90 → 4.10 | 172.60 → 51.85 | 10.05 → 2.30 | 3.85 → 0.55 |
+| 1,100 lines of array access after a reference link | 8.10 → 4.80 | 199.80 → 53.40 | 9.10 → 2.40 | 4.60 → 1.85 |
+| Link defined at the end of a long reply | 14.60 → 8.35 | 205.50 → 15.70 | 10.20 → 0.75 | 8.30 → 1.40 |
+| More text after a late link definition | 14.80 → 9.05 | 208.45 → 16.95 | 9.80 → 0.80 | 7.80 → 0.60 |
+| Second footnote reference after 260 paragraphs | 19.90 → 9.95 | 338.80 → 33.65 | 16.00 → 1.60 | 13.45 → 1.30 |
+| One live reply below 40 saved replies | 3.25 → 2.00 | 55.30 → 12.95 | 2.55 → 0.70 | 2.25 → 0.50 |
 
-Both GFM renderers use `remark-gfm`. The code example has no highlighter. In the history test, wrapping `react-markdown` in `memo` cut the 24 updates from 60.80 to 12.95 ms, close to Galley’s 11.60 ms. Finish took 0.40 ms with `memo` and 0.50 ms with Galley. Both used stable props.
+Both GFM renderers use `remark-gfm`. The code examples have no highlighter. In the history test, wrapping `react-markdown` in `memo` cut the 24 updates from 55.30 to 14.15 ms, close to Galley’s 12.95 ms. Both finished in 0.50 ms.
 
-The table covers [Galley 9e21866](https://github.com/AksharP5/galley/commit/9e21866b691d3dcfb639719e54c62922312e3521). It shows medians from two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each ran four rounds after a warm-up, reversing the order each round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The command above runs four measured rounds on one machine. Differences of a few tenths of a millisecond vary between runs.
+The table covers [Galley 685b126](https://github.com/AksharP5/galley/commit/685b126ca2bb0bd0052affc580bae8411e03f832). It shows medians from two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each ran four rounds after a warm-up, reversing the order each round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The command above runs four measured rounds on one machine. Differences of a few tenths of a millisecond vary between runs.
 
 ## Inline components
 
@@ -48,17 +49,15 @@ These are medians against 9e21866 from six alternating rounds on one machine wit
 
 ## Opening a reply and keeping it in memory
 
-In a separate check of 96 mounts per renderer, opening 260 formatted paragraphs took 13.60 → 9.05 ms. Opening the same text after a GFM table and tasks took 21.70 → 10.10 ms. These figures start with the JavaScript already loaded. Use `streaming={false}` to open saved replies as single documents.
+In a separate check of 96 mounts per renderer, opening 260 formatted paragraphs took 13.90 → 8.80 ms. Opening the same text after a GFM table and tasks took 21.95 → 9.60 ms. These figures start with the JavaScript already loaded. Use `streaming={false}` to open saved replies as single documents.
 
-Galley keeps React components for settled sections. After 880 plain paragraphs arrived one at a time, the page used **4.66 → 5.82 MB** of JavaScript heap. After replacing the reply, usage fell to about **4.00 → 3.86 MB**. These samples include the page’s JavaScript baseline, exclude native DOM and GPU memory and depend on the browser and build.
+Galley keeps React components for settled sections. After 880 plain paragraphs arrived one at a time, the page used **4.69 → 5.85 MB** of JavaScript heap. After replacing the reply, usage fell to about **4.02 → 3.89 MB**. These samples include the page’s JavaScript baseline, exclude native DOM and GPU memory and depend on the browser and build.
 
 The browser command samples Galley’s heap after garbage collection every 220 paragraphs. It also checks a stream with 120 link definitions. For the comparison above we used a fresh page per renderer, kept the same bundle and called the same render function with each baseline flag.
 
-## Changes from the previous build
+## Reference links and code
 
-We included [Galley 1c7bdb4](https://github.com/AksharP5/galley/commit/1c7bdb4d7e2f8a6751aa2d8606185edea3623b7e) in the timed bundle. To compare revisions, import the earlier Markdown and GFM components alongside the new ones and give both the same props.
-
-Across 24 updates, the growing table fell from 347.95 to 37.50 ms, the list from 124.50 to 32.55 ms and text after a late link definition from 246.50 to 16.65 ms. Formatted prose went from 14.40 to 15.45 ms and the mixed reply from 13.25 to 14.15 ms. Both opened faster and had the same 0.70 ms p95 update as before.
+A line like `items[0]` inside a fence used to make Galley resolve earlier links again. We included [the previous build](https://github.com/AksharP5/galley/commit/bcfad37bdf057476a7e9cd5309a095a1d5e84475) in the same bundle. With a reference link before the code, the 24 updates took **154.20 → 53.40 ms** and p95 fell from **6.90 to 2.40 ms**. Without references, the 1,000-line code example took **51.65 → 51.85 ms**. The footnote case took **32.60 → 33.65 ms**.
 
 ## Check your app
 

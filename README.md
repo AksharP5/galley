@@ -64,7 +64,7 @@ Galley finds places where the reply can safely split. React reuses the finished 
 | --- | --- |
 | More prose or code | Updates the changed text. Readers can keep a selection in the unchanged part. |
 | Another list item or table row | Reuses earlier rows in simple tables and tight lists with one line per item. Reparses the last row in case it changed. |
-| A late link or footnote definition | Resolves sections with references together. Unrelated paragraphs stay mounted and footnotes share one footer. |
+| A late link or footnote definition | Resolves sections with references together. Unrelated paragraphs stay mounted. Brackets inside code fences stay literal. |
 | Custom plugins, filters or URL rules | Passes the complete document to `react-markdown` so your options see the same input. |
 
 You can write `components={{ a: Link }}` inline. Define `Link` outside the rendering function so it stays the same component across updates. Custom components receive the original source positions. If you supply your own paragraph or code renderer, it controls selection inside it. A highlighter still receives the complete code string.
@@ -85,9 +85,9 @@ Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select t
 
 ## Performance
 
-In a [Chromium test](docs/evaluation.md), 24 updates to a long reply with a link, a list and code took **14 ms** with Galley and **216 ms** with `react-markdown`. The same test on a short paragraph took 9.5 and 11.7 ms. These totals cover rendering through layout. Your app still pays for painting, highlighting and any work it does on each update.
+In a [Chromium test](docs/evaluation.md), 24 updates to a long reply with a link, a list and code took **15 ms** with Galley and **200 ms** with `react-markdown`. The same test on a short paragraph took 11.9 and 13.6 ms. These totals cover rendering through layout. Your app still pays for painting, highlighting and any work it does on each update.
 
-Keeping sections mounted costs memory. With 880 streamed paragraphs, the test page used 5.82 MB of JavaScript heap with Galley and 4.66 MB with `react-markdown`.
+Keeping sections mounted costs memory. With 880 streamed paragraphs, the test page used 5.85 MB of JavaScript heap with Galley and 4.69 MB with `react-markdown`.
 
 Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to repeat the comparison.
 
