@@ -125,13 +125,13 @@ try {
 
   const indexed = await page.evaluate(() => {
     window.overrides("Preparing", true);
-    const start = "See **examples** in [docs].\n\n[docs]: /guide\n\n```ts\nitems[0]";
+    const start = "See **examples** in [docs].\n\n[docs]: /guide\n\n````md\nitems[0]";
     window.overrides(start, true);
     const code = document.querySelector("pre code").firstChild;
     getSelection().setBaseAndExtent(code, 0, code, 5);
-    const more = start + "\n[ref]: /literal\nitems[1]";
+    const more = start + "\n```ts\n[ref]: /literal\nitems[1]\n```";
     const renders = window.overrides(more, true);
-    window.overrides(more + "\n```\n\nRead [ref].\n\n[ref]: /real", true);
+    window.overrides(more + "\n````\n\nRead [ref].\n\n[ref]: /real", true);
     const links = Array.from(document.querySelectorAll("a"), (a) => a.getAttribute("href"));
     return { renders, links, selected: getSelection().toString() };
   });

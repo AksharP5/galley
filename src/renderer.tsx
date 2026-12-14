@@ -22,19 +22,27 @@ function sectionTree(offset: number, lines: number) {
   };
 }
 
+const fence = /^(`{3,}(?![^`\n]*`)|~{3,})/;
+const closer = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+
+function closingFence(body: string, marker: string) {
+  if (!body.includes(marker)) return;
+  // A longer example can contain a complete shorter fence as literal text.
+  for (const match of body.matchAll(/(?:^|\r?\n) {0,3}(`{3,}|~{3,})[ \t]*(?=\r?\n|$)/g)) {
+    if (match[1]!.startsWith(marker)) return match;
+  }
+}
+
 // A flush-left fence has no indentation to strip. Parse its info string normally,
 // then supply literal code as text, never as Markdown or HTML.
 function literalCode(text: string, needsPosition: boolean) {
-  if (!text.startsWith("```") && !text.startsWith("~~~")) return;
-  const header = /^(`{3}(?!`)[^`\n]*|~{3}(?!~)[^\n]*)\n/.exec(text)?.[0];
-  if (!header || /\0|\r(?!\n)/.test(text)) return;
+  const marker = fence.exec(text)?.[1];
+  if (!marker) return;
+  const first = text.indexOf("\n");
+  if (first < 0 || /\0|\r(?!\n)/.test(text)) return;
+  const header = text.slice(0, first + 1);
   const body = text.slice(header.length);
-  const close =
-    body.includes(header.slice(0, 3)) &&
-    (header[0] === "`"
-      ? /(?:^|\r?\n) {0,3}`{3,}[ \t]*(?=\r?\n|$)/
-      : /(?:^|\r?\n) {0,3}~{3,}[ \t]*(?=\r?\n|$)/
-    ).exec(body);
+  const close = closingFence(body, marker);
   const end = close ? header.length + close.index + close[0].length : text.length;
   if (end < text.length && /[^\r\n]/.test(text.slice(end))) return;
   const value = close
@@ -248,8 +256,6 @@ const Part = memo(function Part({
 // A new, unindented block after a blank line can stand alone. Keep list
 // continuations with the list and leave nested fences and HTML to CommonMark.
 const continuation = /^(?:$|\s|(?:[-+*]|\d{1,9}[.)])(?:\s|$))/;
-const fence = /^(`{3,}(?![^`\n]*`)|~{3,})/;
-const closer = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 // Only a block opener can carry raw HTML or a fence across a blank line.
 // Inline code such as `Map<K, V>` and comparisons are local to the paragraph.
 const ambiguous = /<|`{3,}|~{3,}/;
