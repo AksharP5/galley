@@ -21,9 +21,15 @@ import {
 } from "../../../packages/client-runtime/src/state/threadState.ts";
 import { replay } from "./replay.ts";
 import { createStream } from "./galley.ts";
+import type { DetailRoutes } from "./routes.ts";
 import { appAtomRegistry } from "./state/registry.ts";
 
-export const route = { threadId: v2ThreadId, environmentId: EnvironmentId.make("local-test") };
+export const route: DetailRoutes["Thread"] = {
+  threadId: v2ThreadId,
+  environmentId: EnvironmentId.make("local-test"),
+  title: "Example",
+  subtitle: "",
+};
 const question = v2MessageRow("How many seconds are in a minute?", 0);
 const answer = "**Sixty seconds** in one minute.\n\n```ts\nconst seconds = ";
 const complete = answer + "60;\n```\n\nVerified.";
