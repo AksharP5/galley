@@ -2,7 +2,7 @@
 
 Galley renders streaming AI replies in React. If the model adds one word after a long code example, Galley keeps the example on screen and parses the new text.
 
-Already using the synchronous `react-markdown` component? Change the default import and keep your JSX.
+Already using the synchronous `react-markdown` component? Change the import path and keep your JSX.
 
 ```tsx
 import Markdown from "@aksharp5/galley/markdown";
@@ -39,7 +39,9 @@ import Markdown from "@aksharp5/galley/gfm";
 <Markdown key={message.id}>{message.text}</Markdown>
 ```
 
-This entry enables `remark-gfm`. You can keep an existing `remarkPlugins={[remarkGfm]}` prop. Keep importing types and plugins from their original packages.
+This entry enables `remark-gfm`. You can keep an existing `remarkPlugins={[remarkGfm]}` prop.
+
+Both entry points export the same `Options`, `Components`, `ExtraProps`, `AllowElement`, `UrlTransform` and `defaultUrlTransform` as `react-markdown`. Keep importing `MarkdownAsync` and `MarkdownHooks` from `react-markdown`.
 
 ## Live and saved replies
 

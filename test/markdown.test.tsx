@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { Children, isValidElement } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import Markdown from "react-markdown";
-import type { Components, Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Gfm from "../src/gfm";
+import type { Components, Options } from "../src/gfm";
 import { Galley } from "../src/markdown";
 
 test("a react-markdown reply can mount before the first token arrives", () => {

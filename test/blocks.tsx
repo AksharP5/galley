@@ -5,8 +5,8 @@ import { flushSync } from "react-dom";
 import Gfm from "@aksharp5/galley/gfm";
 import remarkGfm from "remark-gfm";
 import Galley from "@aksharp5/galley/markdown";
+import type { Components } from "@aksharp5/galley/markdown";
 import Markdown from "react-markdown";
-import type { Components } from "react-markdown";
 import { createBlockRenderer } from "@aksharp5/galley/react";
 
 const Reply = createBlockRenderer<string, string>((text, language, stable) => (
