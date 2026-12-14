@@ -1,7 +1,8 @@
 "use client";
 
 import type { Nodes, Root } from "hast";
-import { memo, useState } from "react";
+import type { Root as MarkdownRoot } from "mdast";
+import { memo, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import type { Options } from "react-markdown";
 
@@ -23,6 +24,63 @@ function positions(offset: number, lines: number) {
   return () => (root: Root) => shift(root);
 }
 
+// A flush-left fence has no indentation to strip. Parse its info string normally,
+// then supply literal code as text, never as Markdown or HTML.
+function literalCode(text: string) {
+  if (!text.startsWith("```") && !text.startsWith("~~~")) return;
+  const header = /^(`{3}(?!`)[^`\n]*|~{3}(?!~)[^\n]*)\n/.exec(text)?.[0];
+  if (!header || /[\r\0]/.test(text)) return;
+  const body = text.slice(header.length);
+  const close = (
+    header[0] === "`" ? /(?:^|\n) {0,3}`{3,}[ \t]*(?=\n|$)/ : /(?:^|\n) {0,3}~{3,}[ \t]*(?=\n|$)/
+  ).exec(body);
+  const end = close ? header.length + close.index + close[0].length : text.length;
+  if (end < text.length && /[^\n]/.test(text.slice(end))) return;
+  const value = close ? body.slice(0, close.index) : body.endsWith("\n") ? body.slice(0, -1) : body;
+
+  function restore() {
+    return (tree: MarkdownRoot) => {
+      const code = tree.children[0];
+      if (code?.type !== "code") throw new Error("Expected a fenced code block");
+      code.value = value;
+      if (code.position) {
+        let line = 1;
+        for (let i = text.indexOf("\n"); i >= 0 && i < end; i = text.indexOf("\n", i + 1)) line++;
+        code.position.end = {
+          line,
+          column: end - text.lastIndexOf("\n", end - 1),
+          offset: end,
+        };
+      }
+    };
+  }
+  return { header, restore };
+}
+
+// Keep earlier DOM text nodes intact while code grows. Break at line ends
+// rather than splitting a grapheme or adding layout boxes around selected text.
+const codeChunk = 2048;
+function splitCode() {
+  return (tree: Root) => {
+    for (const pre of tree.children) {
+      if (pre.type !== "element" || pre.tagName !== "pre") continue;
+      const code = pre.children[0];
+      if (code?.type !== "element" || code.tagName !== "code") continue;
+      const body = code.children[0];
+      if (body?.type !== "text" || body.value.length <= codeChunk) continue;
+      const { value } = body;
+      code.children = [];
+      let start = 0;
+      while (start < value.length) {
+        const newline = value.indexOf("\n", start + codeChunk);
+        const end = newline < 0 ? value.length : newline + 1;
+        code.children.push({ type: "text", value: value.slice(start, end) });
+        start = end;
+      }
+    }
+  };
+}
+
 const Part = memo(function Part({
   text,
   offset,
@@ -34,60 +92,164 @@ const Part = memo(function Part({
   lines: number;
   components: Options["components"];
 }) {
+  const code = literalCode(text);
+  const plugins = [];
+  if (components && offset) plugins.push(positions(offset, lines));
+  // Custom highlighters expect one string, even for a very large block.
+  if (!components?.pre && !components?.code && text.length > codeChunk) plugins.push(splitCode);
   return (
     <>
       {offset > 0 && "\n"}
       <Markdown
         components={components}
-        rehypePlugins={components && offset ? [positions(offset, lines)] : undefined}
+        remarkPlugins={code ? [code.restore] : undefined}
+        rehypePlugins={plugins}
       >
-        {text}
+        {code?.header ?? text}
       </Markdown>
     </>
   );
 });
 
+// A new, unindented block after a blank line can stand alone. Keep list
+// continuations with the list and leave nested fences and HTML to CommonMark.
+const continuation = /^(?:$|\s|(?:[-+*]|\d{1,9}[.)])(?:\s|$))/;
+const fence = /^(`{3,}(?![^`\n]*`)|~{3,})/;
+const closer = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const ambiguous = /<|`{3,}|~{3,}/;
+
+interface Boundary {
+  end: number;
+  offset: number;
+  lines: number;
+}
+
+interface History {
+  prefix: string;
+  cuts: Boundary[];
+}
+
+const empty: History = { prefix: "", cuts: [] };
+
+// Only the suffix after a confirmed boundary needs scanning. An edit,
+// a list continuation or a late definition can invalidate a previous cut.
+function advance(text: string, history: History): History {
+  const tail = text.slice(history.prefix.length);
+  const reference = text.includes("]:") ? text.indexOf("[") : -1;
+  if (
+    !text.startsWith(history.prefix) ||
+    (reference >= 0 && reference <= history.prefix.length) ||
+    (history.prefix &&
+      (history.prefix.endsWith("\n\n") ? continuation.test(tail) : !fence.test(tail)))
+  ) {
+    history = empty;
+  }
+  let start = history.prefix.length;
+  if (
+    text.startsWith("\ufeff") ||
+    (text.indexOf("\n\n", start) < 0 &&
+      text.indexOf("\n```", start) < 0 &&
+      text.indexOf("\n~~~", start) < 0)
+  )
+    return history;
+  let lines = history.cuts.at(-1)?.lines ?? 0;
+  let last: Boundary | undefined;
+  let open: string | undefined;
+  let blank = false;
+  let content = false;
+  while (start < text.length) {
+    const end = text.indexOf("\n", start);
+    const line = text.slice(start, end < 0 ? undefined : end);
+    if (line.includes("\r")) break;
+    if (open) {
+      const close = closer.exec(line)?.[1];
+      if (close && close.startsWith(open)) open = undefined;
+    } else if (!line) {
+      blank = content;
+    } else {
+      if (reference >= 0 && reference <= (end < 0 ? text.length : end)) break;
+      // A top-level fence can also interrupt a paragraph without a blank line.
+      open = fence.exec(line)?.[1];
+      if (content && (open || (blank && !continuation.test(line))))
+        last = { end: start - (blank ? 2 : 1), offset: start, lines };
+      blank = false;
+      if (!content && /\S/.test(line)) content = true;
+      if (!open && ambiguous.test(line)) break;
+    }
+    if (end < 0) break;
+    start = end + 1;
+    lines++;
+  }
+  if (!last) return history;
+  // Parse existing history in one pass rather than mounting a component per paragraph.
+  return { prefix: text.slice(0, last.offset), cuts: history.cuts.concat(last) };
+}
+
 /** Pass the complete Markdown source on each update. Use one React key per reply. */
-export function Galley({ content, children, streaming, components, ...options }: GalleyProps) {
+export function Galley({
+  content,
+  children,
+  streaming,
+  components,
+  remarkPlugins,
+  rehypePlugins,
+  ...options
+}: GalleyProps) {
   const text = content ?? children;
-  // Parse existing history together. Keep that boundary at completion so a
-  // live selection or focused link doesn't move to a new React subtree.
-  const [firstCut] = useState(() => (streaming ? text.lastIndexOf("\n\n") : text.length));
-
-  // Plugins, filters and URL transforms can depend on the entire document.
-  if (Object.keys(options).length) {
-    return <Markdown components={components} {...options}>{text}</Markdown>;
-  }
-
-  const parts = [];
-  let offset = 0;
-  let startLine = 0;
-  // Sticky matching stops at the first ambiguous block. Detach only
-  // simple single-line prose. Keep every possible reference with its definition.
-  const paragraph = /(?:\p{L}|#|\*\*|_)[^\r\n\[]*\n\n(?=[^\s\[])/uy;
-  for (let lines = 2; text.length > firstCut && paragraph.test(text); lines += 2) {
-    const end = paragraph.lastIndex - 2;
-    if (end < firstCut) continue;
-    parts.push(
-      <Part
-        key={parts.length}
-        text={text.slice(offset, end)}
-        offset={offset}
-        lines={startLine}
+  const [startedLive] = useState(streaming);
+  // Plugin pipelines and filters can observe the whole document. Empty
+  // plugin lists (common with conditional integrations) change nothing.
+  if (
+    !startedLive ||
+    remarkPlugins?.length ||
+    rehypePlugins?.length ||
+    Object.values(options).some((value) => value != null)
+  ) {
+    return (
+      <Markdown
         components={components}
-      />,
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
+        {...options}
+      >
+        {text}
+      </Markdown>
     );
-    offset = paragraph.lastIndex;
-    startLine = lines;
   }
-  parts.push(
+  return <Streaming text={text} components={components} />;
+}
+
+function Streaming({ text, components }: { text: string; components: Options["components"] }) {
+  const [history, setHistory] = useState(() => advance(text, empty));
+  const next = advance(text, history);
+  if (next !== history) setHistory(next);
+
+  const parts = useMemo(() => {
+    let offset = 0;
+    let lines = 0;
+    return history.cuts.map((cut, index) => {
+      const part = (
+        <Part
+          key={index}
+          text={history.prefix.slice(offset, cut.end)}
+          offset={offset}
+          lines={lines}
+          components={components}
+        />
+      );
+      ({ offset, lines } = cut);
+      return part;
+    });
+  }, [components, history]);
+  const { offset = 0, lines = 0 } = history.cuts.at(-1) ?? {};
+  return [
+    ...parts,
     <Part
       key={parts.length}
       text={text.slice(offset)}
       offset={offset}
-      lines={startLine}
+      lines={lines}
       components={components}
     />,
-  );
-  return <>{parts}</>;
+  ];
 }

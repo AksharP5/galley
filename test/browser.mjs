@@ -120,6 +120,53 @@ try {
     selected: "Review",
   });
 
+  // Type through the point at which an ordinary paragraph can become a list
+  // continuation or a link definition. Compare every intermediate DOM.
+  await page.evaluate(() => {
+    const paragraphs = "- First\n\n- Second\n\nSee [the file](/cache.ts).";
+    const snapshots = [
+      "", "- First\n\n-", paragraphs, paragraphs + "\n\n[a]",
+      paragraphs + "\n\n[a]: /one", paragraphs + "\n\n[a]: /two",
+      paragraphs + "\n\nRead [a].\n\n[a]: /two",
+      paragraphs.replace("First", "Revised") + "\n\n~~~js\nlet a = 1;\n\n",
+      "1. First\n\n2", "1. First\n\n2. Second", "1. First\n\n2. Second\n\n    more",
+      "Review.\n```ts", "Review.\n```ts`", "Review.\n```ts\ncode",
+      "Next\n\n<!-- hidden\n\nwords -->\n\nVisible",
+    ];
+    const render = (text, baseline) => {
+      window.markdown(text, true, baseline);
+      return document.querySelector("main").innerHTML;
+    };
+    const expected = snapshots.map((text) => render(text, true));
+    for (const [index, text] of snapshots.entries()) {
+      if (render(text, false) !== expected[index]) throw new Error("Markdown mismatch: " + text);
+    }
+  });
+
+  const fence = await page.evaluate(() => {
+    const opening = "See [the diff](/diff).\n\n- Review\n- Apply\n\n```ts\n";
+    const source = "const value = cache.get(id);\n".repeat(260);
+    const tail = "if (value < 3) return;\n";
+    window.markdown(opening + source, true);
+    const code = document.querySelector("code");
+    const selection = getSelection();
+    selection.setBaseAndExtent(code.firstChild, 6, code.firstChild, 11);
+    window.markdown(opening + source + tail, true);
+    window.markdown(opening + source + tail + "```\n", true);
+    window.markdown(opening + source + tail + "```\n\nDone.", false);
+    const selected = selection.toString();
+    const retained = code === document.querySelector("code");
+    selection.selectAllChildren(code);
+    const copied = selection.toString();
+    window.markdown(opening + source + tail + "```\n\nDone.", false, true);
+    selection.selectAllChildren(document.querySelector("code"));
+    return { selected, retained, copied, expected: selection.toString(), exact: code.textContent === source + tail };
+  });
+  assert.equal(fence.selected, "value");
+  assert.equal(fence.exact, true);
+  assert.equal(fence.copied, fence.expected);
+  assert.equal(fence.retained, true);
+
   await page.route("https://example.test/**", (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     return route.fulfill({ path: resolve(".local/example", name) });
