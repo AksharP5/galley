@@ -106,29 +106,82 @@ function CodeBlock({ node, children, ...props }: ComponentProps<"pre"> & ExtraPr
   return <pre {...props}>{children}</pre>;
 }
 
+// Keep React Markdown's paragraph mounted if later text adds formatting.
+// A single literal line needs no tokenizer or source positions.
+const paragraph: Options["remarkPlugins"] = [
+  function () {
+    this.parser = (text): MarkdownRoot => {
+      let end = text.length;
+      while (text[end - 1] === " " || text[end - 1] === "\t") end--;
+      return {
+        type: "root",
+        children: [{ type: "paragraph", children: [{ type: "text", value: text.slice(0, end) }] }],
+      };
+    };
+  },
+];
+
+// A late definition may turn earlier text into a link. Resolve the document
+// once and put its top-level nodes back in the same mounted React subtrees.
+function resolveLinks(text: string, history: History) {
+  const starts = [...history.parts.map((part) => part.offset), history.prefix.length];
+  let blocks: Root["children"][] | undefined;
+  const reuse: NonNullable<Options["remarkPlugins"]>[number] = function () {
+    if (blocks) this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
+  };
+  return starts.map((_, index) => ({
+    text,
+    reuse,
+    select: () => (root: Root) => {
+      if (!blocks) {
+        blocks = starts.map(() => []);
+        let i = 0;
+        for (const child of root.children) {
+          const offset = child.position?.start.offset;
+          while (offset !== undefined && offset >= (starts[i + 1] ?? Infinity)) i++;
+          blocks[i]!.push(child);
+        }
+      }
+      root.children = blocks[index]!;
+    },
+  }));
+}
+
 const Part = memo(function Part({
   text,
   offset,
   lines,
+  linked,
   components,
 }: {
   text: string;
   offset: number;
   lines: number;
+  linked?: ReturnType<typeof resolveLinks>[number] | undefined;
   components: Options["components"];
 }) {
   const customCode = Boolean(components?.pre || components?.code);
-  const code = literalCode(text, customCode);
+  const code = !linked ? literalCode(text, customCode) : undefined;
+  const plain =
+    !linked && !components?.p && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
 
   return (
     <>
-      {offset > 0 && "\n"}
+      {!linked && offset > 0 && "\n"}
       <Markdown
         components={customCode ? components : { ...components, pre: CodeBlock }}
-        remarkPlugins={code ? [code.restore] : undefined}
-        rehypePlugins={components && offset ? [positions(offset, lines)] : undefined}
+        remarkPlugins={
+          linked ? [linked.reuse] : code ? [code.restore] : plain ? paragraph : undefined
+        }
+        rehypePlugins={
+          linked
+            ? [linked.select]
+            : !plain && components && offset
+              ? [positions(offset, lines)]
+              : undefined
+        }
       >
-        {code?.header ?? text}
+        {linked?.text ?? code?.header ?? text}
       </Markdown>
     </>
   );
@@ -139,7 +192,12 @@ const Part = memo(function Part({
 const continuation = /^(?:$|\s|(?:[-+*]|\d{1,9}[.)])(?:\s|$))/;
 const fence = /^(`{3,}(?![^`\n]*`)|~{3,})/;
 const closer = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+// Only a block opener can carry raw HTML or a fence across a blank line.
+// Inline code such as `Map<K, V>` and comparisons are local to the paragraph.
 const ambiguous = /<|`{3,}|~{3,}/;
+const prose = /^(?:\p{L}|`(?!``))/u;
+// A definition can start inside nested lists or quotes, even with a multiline label.
+const definitionStart = /^[ \t>0-9.)*+-]*\[/m;
 
 interface Boundary {
   end: number;
@@ -164,17 +222,34 @@ const empty: History = { prefix: "", lines: 0, parts: [] };
 
 // Only the suffix after a confirmed boundary needs scanning. An edit,
 // a list continuation or a late definition can invalidate a previous cut.
-function advance(text: string, history: History): History {
-  const tail = text.slice(history.prefix.length);
-  const reference = text.includes("]:") ? text.indexOf("[") : -1;
-  if (
-    text.slice(0, history.prefix.length) !== history.prefix ||
-    (reference >= 0 && reference <= history.prefix.length) ||
-    (history.prefix &&
-      (/\n\r?\n$/.test(history.prefix) ? continuation.test(tail) : !fence.test(tail)))
-  ) {
-    history = empty;
+function advance(text: string, history: History): History | null {
+  const { prefix } = history;
+  if (prefix) {
+    const tail = text.slice(prefix.length);
+    // V8 compares long slices faster than a startsWith loop on each token.
+    if (
+      text.slice(0, prefix.length) !== prefix ||
+      (/\n\r?\n$/.test(prefix) ? continuation.test(tail) : !fence.test(tail))
+    ) {
+      // Rewind to the last unchanged section. A streamed "1" becoming "1."
+      // should not move focus or clear a selection in earlier paragraphs.
+      let same = 0;
+      while (same < prefix.length && prefix[same] === text[same]) same++;
+      let index = history.parts.length - 1;
+      while (history.parts[index]!.offset > same) index--;
+      if (!index) return empty;
+      const { offset, lines } = history.parts[index]!;
+      return { prefix: text.slice(0, offset), lines, parts: history.parts.slice(0, index) };
+    }
   }
+  const tail = text.slice(history.prefix.length);
+  const reference =
+    (tail.includes("[") || tail.includes("]:")) && text.includes("]:") && definitionStart.test(text)
+      ? text.indexOf("[")
+      : -1;
+  // Keep earlier parts mounted when a definition reaches across a cut.
+  if (history.prefix && reference >= 0 && reference <= history.prefix.length) return null;
+  const through = reference < 0 ? -1 : Math.max(text.lastIndexOf("["), text.lastIndexOf("]:"));
   let start = history.prefix.length;
   if (
     text.startsWith("\ufeff") ||
@@ -189,26 +264,33 @@ function advance(text: string, history: History): History {
   let open: string | undefined;
   let blank = false;
   let content = false;
+  let definitions = false;
   let contentEnd = start;
   while (start < text.length) {
     const end = text.indexOf("\n", start);
     const lineEnd = end < 0 ? text.length : text[end - 1] === "\r" ? end - 1 : end;
     const line = text.slice(start, lineEnd);
     if (line.includes("\r")) break;
+    // A definition can change an earlier link and can produce no visible
+    // output. Resume splitting after a visible block beyond the last link.
+    if (reference >= 0 && start <= through && lineEnd >= reference) {
+      definitions = true;
+      content = false;
+    }
     if (open) {
       const close = closer.exec(line)?.[1];
       if (close && close.startsWith(open)) open = undefined;
     } else if (!line) {
+      if (start > through) definitions = false;
       blank = content;
     } else {
-      if (reference >= 0 && reference <= (end < 0 ? text.length : end)) break;
       // A top-level fence can also interrupt a paragraph without a blank line.
       open = fence.exec(line)?.[1];
       if (content && (open || (blank && !continuation.test(line))))
         last = { end: contentEnd, offset: start, lines };
       blank = false;
-      if (!content && /\S/.test(line)) content = true;
-      if (!open && ambiguous.test(line)) break;
+      if (!content && !definitions && /\S/.test(line)) content = true;
+      if (!open && ambiguous.test(line) && !prose.test(line)) break;
     }
     if (!blank) contentEnd = lineEnd;
     if (end < 0) break;
@@ -267,20 +349,24 @@ export const Galley = memo(function Galley({
 export default Galley;
 
 function Streaming({ text, components }: { text: string; components: Options["components"] }) {
-  const [history, setHistory] = useState(() => advance(text, empty));
+  const [history, setHistory] = useState(() => advance(text, empty) ?? empty);
   const next = advance(text, history);
-  if (next !== history) setHistory(next);
+  if (next && next !== history) setHistory(next);
+  const linked = !next ? resolveLinks(text, history) : undefined;
 
   const parts = useMemo(
     () =>
-      history.parts.map((part, index) => <Part key={index} {...part} components={components} />),
-    [history, components],
+      history.parts.map((part, index) => (
+        <Part key={index} {...part} linked={linked?.[index]} components={components} />
+      )),
+    [history, components, linked],
   );
   const offset = history.prefix.length;
   return [
     ...parts,
     <Part
       key={parts.length}
+      linked={linked?.[parts.length]}
       text={section(text, offset)}
       offset={offset}
       lines={history.lines}

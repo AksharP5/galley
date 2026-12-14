@@ -66,3 +66,25 @@ test("fences keep literal text, highlighter input and original positions", () =>
     }
   }
 });
+
+test("literal text and ambiguous block boundaries agree with react-markdown", () => {
+  const components: Components = {
+    li: ({ node, children }) => <li data-end={node?.position?.end.offset}>{children}</li>,
+    a: ({ node, href, children }) => (
+      <a href={href} data-start={node?.position?.start.offset}>
+        {children}
+      </a>
+    ),
+  };
+  for (const source of [
+    "Résumé partagé\u00a0 \t ",
+    "Read &amp; compare **both**.",
+    "Use `Map<K, V>` when a < b.\n\nSee [this](/file).",
+    "1. <!--\n\nStill inside -->\n\nLast",
+    "See [the answer][key].\n\n> [key]: /found\n\nHere.\n\nDone.",
+  ]) {
+    expect(renderToStaticMarkup(<Galley components={components}>{source}</Galley>)).toBe(
+      renderToStaticMarkup(<Markdown components={components}>{source}</Markdown>),
+    );
+  }
+});

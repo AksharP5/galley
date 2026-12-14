@@ -136,6 +136,27 @@ try {
     selected: "Review",
   });
 
+  // Updates elsewhere in a reply must not remount an interactive paragraph.
+  const reading = await page.evaluate(() => {
+    window.render(["Waiting"], false);
+    const lead = "See [docs].\n\nKeep **reading**.";
+    window.markdown(lead);
+    const button = document.querySelector("button");
+    button.focus();
+    const text = button.parentNode.firstChild;
+    getSelection().setBaseAndExtent(text, 0, text, 4);
+    for (const rest of [
+      "Next", "Next\n\n1", "Next\n\n1. Step", "Revised\n\n1. Step",
+      "Revised\n\n[docs]: /guide", "Revised\n\n[docs]: /guide\n\nSee [more](/help).",
+    ]) window.markdown(lead + "\n\n" + rest);
+    return {
+      href: document.querySelector("a").getAttribute("href"),
+      selected: getSelection().toString(),
+      focused: button === document.activeElement,
+    };
+  });
+  assert.deepEqual(reading, { href: "/guide", selected: "Keep", focused: true });
+
   // Type through the point at which an ordinary paragraph can become a list
   // continuation or a link definition. Compare every intermediate DOM.
   await page.evaluate(() => {
