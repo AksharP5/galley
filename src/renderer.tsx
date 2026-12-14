@@ -1,11 +1,12 @@
 "use client";
 
 import type { Root } from "hast";
-import type { Root as MarkdownRoot } from "mdast";
+import type { Paragraph as MarkdownParagraph, Root as MarkdownRoot, Text } from "mdast";
 import { memo, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import type { Options } from "react-markdown";
 import { CodeBlock, Paragraph } from "./elements.js";
+import { createGroups } from "./groups.js";
 import { createRowParser, RowContainer, shift, wrapRows } from "./rows.js";
 import type { Plugins } from "./rows.js";
 
@@ -67,52 +68,61 @@ function lineRange(end: number) {
 
 // Keep React Markdown's paragraph mounted if later text adds formatting.
 // Trailing spaces belong to the paragraph but fall outside its text node.
-const paragraph: Options["remarkPlugins"] = [
-  function () {
-    this.parser = (text): MarkdownRoot => {
-      let end = text.length;
-      while (text[end - 1] === " " || text[end - 1] === "\t") end--;
-      return {
-        type: "root",
-        children: [
-          {
-            type: "paragraph",
-            position: lineRange(text.length),
-            children: [{ type: "text", value: text.slice(0, end), position: lineRange(end) }],
-          },
-        ],
+function paragraph(positions: boolean): Plugins {
+  return [
+    function () {
+      this.parser = (text): MarkdownRoot => {
+        let end = text.length;
+        while (text[end - 1] === " " || text[end - 1] === "\t") end--;
+        const content: Text = { type: "text", value: text.slice(0, end) };
+        const block: MarkdownParagraph = { type: "paragraph", children: [content] };
+        if (positions) {
+          block.position = lineRange(text.length);
+          content.position = lineRange(end);
+        }
+        return { type: "root", children: [block] };
       };
-    };
-  },
-];
+    },
+  ];
+}
+
+interface Section {
+  text: string;
+  offset: number;
+  lines: number;
+  linked?: Options;
+}
 
 // A late definition may turn earlier text into a link. Resolve the document
 // once and put its top-level nodes back in the same mounted React subtrees.
-function resolveLinks(text: string, starts: number[], plugins: Plugins) {
+function resolveLinks(text: string, parts: Section[], plugins: Plugins): Section[] {
   let blocks: Root["children"][] | undefined;
   const reuse: Plugins[number] = function () {
     if (blocks) this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
   };
   function split(children: Root["children"]) {
-    const groups: Root["children"][] = starts.map(() => []);
+    const groups: Root["children"][] = parts.map(() => []);
     let i = 0;
     for (const child of children) {
       const offset = child.position?.start.offset;
-      while (offset !== undefined && offset >= (starts[i + 1] ?? Infinity)) i++;
+      while (offset !== undefined && offset >= (parts[i + 1]?.offset ?? Infinity)) i++;
       groups[i]!.push(child);
     }
     return groups;
   }
-  return starts.map((_, index): Options => ({
-    children: text,
-    remarkPlugins: [...plugins, reuse],
-    rehypePlugins: [
-      () => (root: Root) => {
-        blocks ??= split(root.children);
-        root.children = blocks[index]!;
-        wrapRows(root);
-      },
-    ],
+  return parts.map((part, index) => ({
+    ...part,
+    linked: {
+      children: text,
+      remarkPlugins: [...plugins, reuse],
+      rehypePlugins: [
+        () => (root: Root) => {
+          blocks ??= split(root.children);
+          root.children = blocks[index]!;
+          wrapRows(root);
+        },
+      ],
+    },
   }));
 }
 
@@ -124,6 +134,7 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
       plugins,
       customCode,
       positions: Boolean(components),
+      paragraph: paragraph(Boolean(components?.p)),
       parseRows: createRowParser(plugins),
       components: {
         p: Paragraph,
@@ -143,13 +154,7 @@ const Part = memo(function Part({
   lines,
   linked,
   renderer,
-}: {
-  text: string;
-  offset: number;
-  lines: number;
-  linked: Options | undefined;
-  renderer: ReturnType<typeof useRenderer>;
-}) {
+}: Section & { renderer: ReturnType<typeof useRenderer> }) {
   const { plugins, customCode, parseRows } = renderer;
   const code = linked ? undefined : literalCode(text, customCode);
   const rows = parseRows(linked || code ? undefined : text, offset, lines);
@@ -161,7 +166,7 @@ const Part = memo(function Part({
     const plain = !gfm && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
     source = {
       children: code?.header ?? text,
-      remarkPlugins: code ? [code.restore] : plain ? paragraph : gfm,
+      remarkPlugins: code ? [code.restore] : plain ? renderer.paragraph : gfm,
       rehypePlugins:
         (!plain && !code) || (renderer.positions && offset) ? [sectionTree(offset, lines)] : undefined,
     };
@@ -202,8 +207,7 @@ function section(text: string, start: number, end = text.length) {
 interface History {
   prefix: string;
   lines: number;
-  parts: { text: string; offset: number; lines: number }[];
-  linked?: Options[] | undefined;
+  parts: Section[];
 }
 
 const empty: History = { prefix: "", lines: 0, parts: [] };
@@ -229,11 +233,11 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       const { offset, lines } = history.parts[index]!;
       const parts = history.parts.slice(0, index);
       const kept = text.slice(0, offset);
-      const linked =
-        history.linked && history.linked.length > index
-          ? resolveLinks(kept, parts.map((part) => part.offset), plugins)
-          : history.linked;
-      return { prefix: kept, lines, parts, linked };
+      return {
+        prefix: kept,
+        lines,
+        parts: history.parts[index]!.linked ? resolveLinks(kept, parts, plugins) : parts,
+      };
     }
   }
   const tail = text.slice(history.prefix.length);
@@ -308,10 +312,11 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   });
   const settled = text.slice(0, last.offset);
   // A definition and the paragraphs referring to it now form one stable prefix.
-  const linked = linkedAcrossParts
-    ? resolveLinks(settled, parts.map((part) => part.offset), plugins)
-    : history.linked;
-  return { prefix: settled, lines: last.lines, parts, linked };
+  return {
+    prefix: settled,
+    lines: last.lines,
+    parts: linkedAcrossParts ? resolveLinks(settled, parts, plugins) : parts,
+  };
 }
 
 export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[number]) {
@@ -357,6 +362,12 @@ export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[numbe
   });
 }
 
+const Sections = createGroups<Section, ReturnType<typeof useRenderer>>(
+  function Sections({ blocks, context }) {
+    return blocks.map((part, index) => <Part key={index} {...part} renderer={context} />);
+  },
+);
+
 function Streaming({
   text,
   components,
@@ -369,29 +380,15 @@ function Streaming({
   const [history, setHistory] = useState(() => advance(text, empty, plugins) ?? empty);
   const next = advance(text, history, plugins);
   if (next && next !== history) setHistory(next);
-  const linked = next
-    ? history.linked
-    : resolveLinks(text, [...history.parts.map((part) => part.offset), history.prefix.length], plugins);
 
   const renderer = useRenderer(plugins, components);
-  const parts = useMemo(
-    () =>
-      history.parts.map((part, index) => (
-        <Part key={index} {...part} linked={linked?.[index]} renderer={renderer} />
-      )),
-    [history, renderer, linked],
-  );
   const offset = history.prefix.length;
-  const tail = section(text, offset);
-  return [
-    ...parts,
-    <Part
-      key={parts.length}
-      renderer={renderer}
-      linked={linked?.[parts.length]}
-      text={tail}
-      offset={offset}
-      lines={history.lines}
-    />,
-  ];
+  const parts = history.parts.concat({ text: section(text, offset), offset, lines: history.lines });
+  return (
+    <Sections
+      blocks={next ? parts : resolveLinks(text, parts, plugins)}
+      context={renderer}
+      streaming
+    />
+  );
 }

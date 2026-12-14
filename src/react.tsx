@@ -1,16 +1,8 @@
 "use client";
 
-import { Fragment, memo, useState } from "react";
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
-
-interface Blocks<T, C> {
-  readonly blocks: readonly T[];
-  readonly context: C;
-  readonly streaming: boolean;
-}
-
-// Small groups keep a growing tail cheap without retaining previous full snapshots.
-const groupSize = 16;
+import { createGroups, groupSize } from "./groups.js";
 
 /**
  * The host decides where blocks end. Pass one block when syntax spans the document.
@@ -24,13 +16,8 @@ export function createBlockRenderer<T, C>(
   render: (block: T, context: C, stable: boolean) => ReactNode,
   layout: "blocks" | "lines" | "batch" = "blocks",
 ) {
-  const Group = memo(
-    function Group({
-      blocks,
-      context,
-      streaming,
-      continued,
-    }: Blocks<T, C> & { continued: boolean }) {
+  return createGroups<T, C>(
+    function Group({ blocks, context, streaming, continued }) {
       // Wrapping an existing group as it fills would remount children and clear selection.
       const [batch] = useState(layout === "batch" && !streaming && blocks.length === groupSize);
       const children = blocks.map((block, index) => (
@@ -42,28 +29,6 @@ export function createBlockRenderer<T, C>(
       if (batch) return <div data-galley-batch="">{children}</div>;
       return layout === "lines" ? <span data-galley-lines="">{children}</span> : children;
     },
-    (a, b) =>
-      a.streaming === b.streaming &&
-      a.continued === b.continued &&
-      Object.is(a.context, b.context) &&
-      a.blocks.length === b.blocks.length &&
-      a.blocks.every((value, i) => Object.is(value, b.blocks[i])),
+    layout === "lines",
   );
-
-  return function BlockRenderer({ blocks, context, streaming }: Blocks<T, C>) {
-    const groups = [];
-    for (let start = 0; start < blocks.length; start += groupSize) {
-      const end = start + groupSize;
-      groups.push(
-        <Group
-          key={start}
-          blocks={blocks.length <= groupSize ? blocks : blocks.slice(start, end)}
-          context={context}
-          streaming={streaming && end >= blocks.length}
-          continued={layout === "lines" && end < blocks.length}
-        />,
-      );
-    }
-    return groups;
-  };
 }

@@ -121,7 +121,12 @@ try {
     button.focus();
     const first = document.querySelector("p").firstChild;
     getSelection().setBaseAndExtent(first, 0, first, 6);
-    const code = prefix + "\n\n```ts\nconst x = 1;\n\nconst y = 2;";
+    let reply = prefix;
+    for (let i = 0; i < 32; i++) {
+      reply += "\n\nCheck " + i;
+      window.markdown(reply, true);
+    }
+    const code = reply + "\n\n```ts\nconst x = 1;\n\nconst y = 2;";
     window.markdown(code, true);
     const partial = document.querySelector("pre code").textContent;
     window.markdown(code + "\n```\n\n[link]: /cache.ts", false);
