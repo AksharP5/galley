@@ -10,6 +10,7 @@ import { makeUnsafe } from "effect/DateTime";
 import { some } from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import {
+  v2MessageRow,
   v2Now,
   v2Projection,
   v2ThreadId,
@@ -22,12 +23,13 @@ import { createStream } from "./galley.ts";
 import { appAtomRegistry } from "./state/registry.ts";
 
 export const route = { threadId: v2ThreadId, environmentId: EnvironmentId.make("local-test") };
-const words = "The **build** passed. Run `pnpm test` to check the remaining changes.".split(" ");
+const question = v2MessageRow("How many seconds are in a minute?", 0);
+const answer = "**Sixty seconds** in one minute.\n\n```ts\nconst seconds = ";
+const complete = answer + "60;\n```\n\nVerified.";
 
-function snapshot(count: number) {
-  const streaming = count <= words.length;
-  const updatedAt = makeUnsafe(v2Now.epochMilliseconds + count * 200);
-  const text = "GalleyStart " + words.slice(0, count).join(" ") + (streaming ? "" : " GalleyComplete");
+function snapshot(text: string, sequence: number) {
+  const streaming = text !== complete;
+  const updatedAt = makeUnsafe(v2Now.epochMilliseconds + sequence * 20);
   const message = {
     threadId: v2ThreadId,
     runId: RunId.make("reply-run"),
@@ -46,7 +48,7 @@ function snapshot(count: number) {
     providerTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
-    ordinal: 0,
+    ordinal: 1,
     status: streaming ? "running" : "completed",
     title: null,
     startedAt: v2Now,
@@ -63,31 +65,34 @@ function snapshot(count: number) {
       creationSource: "provider",
       createdAt: v2Now,
     }],
-    turnItems: [item],
-    visibleTurnItems: [{
-      position: 0, visibility: "local", sourceThreadId: v2ThreadId, sourceItemId: item.id, item,
-    }],
+    turnItems: [question.item, item],
+    visibleTurnItems: [
+      question,
+      { position: 1, visibility: "local", sourceThreadId: v2ThreadId, sourceItemId: item.id, item },
+    ],
   });
   return AsyncResult.success<EnvironmentThreadState>({
-    ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "live", data, sequence: count,
+    ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "live", data, sequence,
   });
 }
 
-export const replyAtom = Atom.make(snapshot(0));
+export const replyAtom = Atom.make(snapshot("**Calculating** the answer", 0));
 
 export function startReply() {
-  const stream = createStream<number>((count) => appAtomRegistry.set(replyAtom, snapshot(count)));
-  let sent = 0;
-  const timer = setInterval(() => {
-    stream.push(++sent);
-    if (sent < words.length) stream.push(++sent);
-    if (sent === words.length) {
-      clearInterval(timer);
-      stream.finish(sent + 1);
+  let sequence = 0;
+  const stream = createStream<string>((text) => appAtomRegistry.set(replyAtom, snapshot(text, ++sequence)));
+  let end = 0;
+  function next() {
+    stream.push(answer.slice(0, ++end));
+    if (end < answer.length) {
+      timer = setTimeout(next, 20);
+      return;
     }
-  }, 400);
+    stream.finish(complete);
+  }
+  let timer = setTimeout(next, 3500);
   return () => {
-    clearInterval(timer);
+    clearTimeout(timer);
     stream.cancel();
   };
 }

@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
+        os: [macos-26, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -49,8 +49,9 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cd "$RUNNER_TEMP/t3/apps/mobile-nitro/ios"
-          xcodebuild -version
-          if xcodebuild -version | grep -q '^Xcode 26'; then
+          version=$(xcodebuild -version)
+          echo "$version"
+          if [[ "$version" == "Xcode 26."* ]]; then
             sed -i '' 's/objectVersion = 110;/objectVersion = 77;/' ReactNitro.xcodeproj/project.pbxproj
             sed -i '' 's/swift-tools-version: 6.4/swift-tools-version: 6.3/' ../.nitro/{app,native/*}/Package.swift
           fi
