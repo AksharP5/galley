@@ -65,11 +65,12 @@ jobs:
             toolchain="$RUNNER_TEMP/swift-6.4.3-RELEASE.xctoolchain"
             mv "$RUNNER_TEMP/swift/swift-6.4.3-RELEASE-osx-package.pkg/Payload" "$toolchain"
             "$toolchain/usr/bin/swiftc" -version
-            # NitroDefines.hpp uses __has_include(<swift/bridging>) to enable Swift attributes.
-            bridging=$(find "$toolchain/usr" -path '*/swift/bridging' -print -quit)
-            test -f "$bridging"
+            # Expose just the Swift importer attributes to NitroDefines.hpp.
+            # Xcode's Clang already registers its own SwiftBridging module map.
+            mkdir -p "$RUNNER_TEMP/headers/swift"
+            cp "$toolchain/usr/include/swift/bridging" "$RUNNER_TEMP/headers/swift/"
             options=("SWIFT_EXEC=$toolchain/usr/bin/swiftc" SWIFT_ENABLE_EXPLICIT_MODULES=NO
-                     "HEADER_SEARCH_PATHS=\$(inherited) ${bridging%/swift/bridging}")
+                     "OTHER_SWIFT_FLAGS=\$(inherited) -Xcc -I$RUNNER_TEMP/headers")
           fi
           export GEM_HOME="$RUNNER_TEMP/gems"
           gem install xcodeproj -v 1.27.0 --no-document
