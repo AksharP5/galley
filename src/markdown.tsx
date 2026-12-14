@@ -8,7 +8,7 @@ import type { Options } from "react-markdown";
 
 export type GalleyProps = Omit<Options, "children"> & {
   streaming?: boolean | undefined;
-} & ({ content: string; children?: never } | { children: string; content?: never });
+} & ({ content: string; children?: never } | { children?: Options["children"]; content?: never });
 
 // Custom renderers can read node.position. Keep coordinates relative to the full message.
 function positions(offset: number, lines: number) {
@@ -195,12 +195,13 @@ export function Galley({
   rehypePlugins,
   ...options
 }: GalleyProps) {
-  const text = content ?? children;
-  const [startedLive] = useState(streaming);
+  const text = content ?? children ?? "";
+  const [hasStreamed, setHasStreamed] = useState(streaming);
+  if (streaming && !hasStreamed) setHasStreamed(true);
   // Plugin pipelines and filters can observe the whole document. Empty
   // plugin lists (common with conditional integrations) change nothing.
   if (
-    !startedLive ||
+    !hasStreamed ||
     remarkPlugins?.length ||
     rehypePlugins?.length ||
     Object.values(options).some((value) => value != null)

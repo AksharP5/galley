@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
-import type { Components } from "react-markdown";
+import type { Components, Options } from "react-markdown";
 import { Galley } from "../src/markdown";
+
+test("a react-markdown reply can mount before the first token arrives", () => {
+  const options: Options = { children: null };
+  expect(renderToStaticMarkup(<Galley {...options} streaming />)).toBe("");
+});
 
 test("server rendering preserves custom renderer positions and Markdown's URL and HTML handling", () => {
   const source = "First **part**.\n\nTry [this](javascript:alert(1)) or <i>that</i>.";

@@ -147,6 +147,8 @@ try {
     const opening = "See [the diff](/diff).\n\n- Review\n- Apply\n\n```ts\n";
     const source = "const value = cache.get(id);\n".repeat(260);
     const tail = "if (value < 3) return;\n";
+    window.render(["Waiting"], false);
+    window.markdown("", false);
     window.markdown(opening + source, true);
     const code = document.querySelector("code");
     const selection = getSelection();
