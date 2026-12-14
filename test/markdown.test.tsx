@@ -197,9 +197,10 @@ test("pasted rows preserve every cell, inline style and source range for host co
     table: ({ node, children }) => <table data-tree={JSON.stringify(node)}>{children}</table>,
   };
   for (const rows of [
-    "- One\n- Two\n- **Third** item with `code`",
+    "- One\n- Two\n- `file_name` in [docs](/doc)\n- **Third** item with `code`",
+    "- One\n- Two\n- [x] Check [x](/file)",
     "- One\n- <!--\n- **Visible** item",
-    "| A | B |\n|---|---:|\n| x | **two** |\n| 低 | `value` |",
+    "| A | B |\n|---|---:|\n| [src/a.ts](/src/a.ts#L1) | **two** |\n| 低 | `value` |",
     "| A | B |\n|---|---:|\n|",
     "\ufeffA | B\n--- | ---\n1 | 2\n3 | 4",
   ]) {

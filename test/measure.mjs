@@ -11,7 +11,12 @@ async function stream({ name, baseline }) {
     ).join("");
   const item = (i) =>
     "- Verify **entry " + i + "** via `store.get(item)` and revalidate the current branch.";
-  const row = (i) => `| src/cache${i}.ts | **Changed** | ${i} |`;
+  const table = name === "table" || name === "files";
+  const row = (i) => {
+    const path = `src/cache${i}.ts`;
+    const file = name === "files" ? `[${path}](/files/${path}#L1)` : path;
+    return `| ${file} | **Changed** | ${i} |`;
+  };
   const indexed = "const item = ids[0] ?? items[0];\n";
   const prefixes = {
     reference: "See [source][file].\n\n",
@@ -43,7 +48,7 @@ async function stream({ name, baseline }) {
       indexed.repeat(1100);
   else if (name === "list")
     text = "Checks\n\n" + Array.from({ length: 320 }, (_, i) => item(i)).join("\n");
-  else if (name === "table")
+  else if (table)
     text =
       "Files\n\n| File | Status | Lines |\n| --- | --- | ---: |\n" +
       Array.from({ length: 190 }, (_, i) => row(i)).join("\n");
@@ -63,8 +68,8 @@ async function stream({ name, baseline }) {
   window.render(["Waiting"], true);
   await frame();
 
-  const gfm = ["gfm", "gfm-short", "table", "footnote", "indexed", "citations", "citing", "dense"]
-    .includes(name);
+  const gfm =
+    table || ["gfm", "gfm-short", "footnote", "indexed", "citations", "citing", "dense"].includes(name);
   function show(streaming) {
     const start = performance.now();
     if (gfm) window.gfm(text, baseline, streaming);
@@ -84,7 +89,7 @@ async function stream({ name, baseline }) {
     else if (name === "indexed") text += indexed;
     else if (name === "citing") text += ` See [doc${i}].`;
     else if (name === "list") text += "\n" + item(319 + i);
-    else if (name === "table") text += "\n" + row(189 + i);
+    else if (table) text += "\n" + row(189 + i);
     else if (name === "linked" && i === 1) text += ".\n\n[file]: /cache.ts\n\nMore";
     else if (name === "footnote" && i === 1) text += " the cache guide.[^a] Steps";
     else if (name === "growing") text += "\n\n" + history(10) + "Verified " + i;
@@ -97,7 +102,7 @@ async function stream({ name, baseline }) {
   else if (name === "steps") text += "   ```\n\n3. Run it.";
   else if (name === "citations") text += ". See [doc0].";
   else if (name === "indexed") text += "```\n\nRead [a] now.";
-  else if (name === "table") text += "\n\nDone.";
+  else if (table) text += "\n\nDone.";
   else if (name === "reference") text += ".\n\n[file]: /cache.ts";
   else text += ".";
   const finish = show(false);
@@ -124,6 +129,7 @@ export async function measureMarkdown(page) {
     "mapped",
     "gfm",
     "table",
+    "files",
     "list",
     "growing",
     "code",

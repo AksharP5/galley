@@ -8,6 +8,7 @@ export const gfmSyntax = /[~:@&|\\\[]|www\./i;
 // Single-line paragraphs can contain plain text, isolated *words* or
 // **phrases**, single-backtick code and simple links. Each token must match at
 // the cursor. Any gap sends the entire section through the regular parser.
+const paragraphStart = /^[\p{L}*`\[]/u;
 const paragraph = /([^\r\n]+)(?:\r?\n\r?\n|$)/y;
 const simpleLink =
   /\[([\p{L}\p{N}]+(?:[ ./-][\p{L}\p{N}]+)*)\]\(((?:https?:\/\/)?[\w./#?%+=~-]+)\)/uy;
@@ -27,7 +28,7 @@ function inline(
   offset: number,
   column: number,
   positions: boolean,
-  gfm = false,
+  gfm: boolean,
 ) {
   const children: Paragraph["children"] = [];
   let start = 0;
@@ -81,7 +82,7 @@ function paragraphs(source: string, positions: boolean, gfm: boolean): Root | un
   while (offset < source.length) {
     paragraph.lastIndex = offset;
     const raw = paragraph.exec(source)?.[1];
-    if (!raw || !/^[\p{L}*\[]/u.test(raw)) return;
+    if (!raw || !paragraphStart.test(raw)) return;
     // Trailing spaces affect the paragraph position but not its text.
     let end = raw.length;
     while (raw[end - 1] === " " || raw[end - 1] === "\t") end--;
@@ -163,7 +164,7 @@ function readRows(source: string, parse: (text: string) => Root, gfm: boolean) {
   const marker = run[1]!;
   let offset = run.index + run[0].length;
   const tail = source.slice(offset);
-  if (/[\r\[\\<&_]|\n\n/.test(tail) || (gfm && /[~:@]|www\./i.test(tail))) return;
+  if (/\r|\n\n/.test(tail) || (gfm && /\[[ xX]\]\s/.test(tail))) return;
   const tree = parse(source.slice(0, offset));
   const block = tree.children.at(-1);
   if (
@@ -182,8 +183,8 @@ function readRows(source: string, parse: (text: string) => Root, gfm: boolean) {
     const position = range(line, offset, 0, row.length);
     if (block.type === "list") {
       const value = row.slice(marker.length);
-      if (!/^[\p{L}*]/u.test(value) || /[ \t]$/.test(value)) return;
-      const children = inline(value, line, offset, marker.length, true);
+      if (!paragraphStart.test(value) || /[ \t]$/.test(value)) return;
+      const children = inline(value, line, offset, marker.length, true, gfm);
       if (!children) return;
       const item: Paragraph = {
         type: "paragraph",
@@ -208,7 +209,7 @@ function readRows(source: string, parse: (text: string) => Root, gfm: boolean) {
         if (row[left + 1] !== " " || row[right - 1] !== " ") return;
         const value = row.slice(left + 2, right - 1);
         if (!value || /^[ \t]|[ \t]$/.test(value)) return;
-        const children = inline(value, line, offset, left + 2, true);
+        const children = inline(value, line, offset, left + 2, true, gfm);
         if (!children) return;
         const end = right === row.length - 1 ? row.length : right;
         cells.push({ type: "tableCell", children, position: range(line, offset, left, end) });
