@@ -3,6 +3,8 @@ import UIKit
 
 @MainActor
 final class ReplyTests: XCTestCase {
+  private var table: [UIAccessibilityElement] = []
+
   private func visibleText(_ view: UIView, in window: UIWindow) -> String {
     guard !view.isHidden, view.alpha > 0 else { return "" }
     var accessible = ""
@@ -12,6 +14,7 @@ final class ReplyTests: XCTestCase {
       // Nitro exposes the table through a separate accessibility element for each row.
       if String(describing: type(of: view)).hasSuffix("TableContainerView"),
          let rows = view.accessibilityElements as? [UIAccessibilityElement] {
+        table = rows
         return rows.compactMap { $0.accessibilityLabel }.joined(separator: "\n")
       }
       // T3's tiled code block exposes its source as a single VoiceOver element.
@@ -28,6 +31,7 @@ final class ReplyTests: XCTestCase {
     var windows = [UIWindow]()
     for _ in 0..<450 {
       windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+      table = []
       seen = windows.map { visibleText($0, in: $0) }.joined(separator: "\n")
         .split(whereSeparator: \.isWhitespace).joined(separator: " ")
       if seen.contains("Calculating") { initial = true }
@@ -37,8 +41,15 @@ final class ReplyTests: XCTestCase {
       if settled == 5 {
         XCTAssertTrue(initial && partial, "Missing draft or stream, initial=\(initial), partial=\(partial)")
         XCTAssertTrue(seen.contains("seconds = 60;"), "Missing accessible code in \(seen)")
-        for value in ["Duration", "Minute", "Hour", "3600"] {
-          XCTAssertTrue(seen.contains(value), "Missing accessible table value: \(value)")
+        XCTAssertEqual(table.compactMap { $0.accessibilityLabel },
+          ["Duration, Seconds", "Minute, 60", "Hour, 3600"], "Visible rows: \(table.count)")
+        for (index, row) in table.enumerated() {
+          XCTAssertEqual(row.accessibilityTraits.contains(.header), index == 0)
+          let frame = row.accessibilityFrameInContainerSpace
+          XCTAssertFalse(frame.isEmpty)
+          if index > 0 {
+            XCTAssertGreaterThanOrEqual(frame.minY, table[index-1].accessibilityFrameInContainerSpace.maxY)
+          }
         }
         XCTAssertFalse(seen.contains("Calculating"))
         try await measureReplies {
