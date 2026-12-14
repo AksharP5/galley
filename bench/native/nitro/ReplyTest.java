@@ -6,8 +6,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -32,23 +33,26 @@ public class ReplyTest {
       boolean partial = false;
       int settled = 0;
       StringBuilder text = new StringBuilder();
+      // ActivityScenario.onActivity waits for UI idle, which can skip the entire stream.
+      AtomicReference<View> root = new AtomicReference<>();
+      scenario.onActivity(activity -> root.set(activity.getWindow().getDecorView()));
       while (SystemClock.elapsedRealtime() < deadline) {
         text.setLength(0);
-        scenario.onActivity(activity -> collect(activity.getWindow().getDecorView(), text));
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> collect(root.get(), text));
         String seen = text.toString();
         if (seen.contains("Calculating")) initial = true;
         boolean answer = seen.contains("Sixty seconds in one minute.");
         if (answer && !seen.contains("Verified.")) partial = true;
-        settled = answer && seen.contains("Verified.") ? settled + 1 : 0;
+        boolean complete = answer && seen.contains("Verified.") && seen.contains("Copy\n")
+          && !seen.contains("Calculating");
+        settled = complete ? settled + 1 : 0;
         if (settled == 5) {
-          assertTrue("Missing intermediate message", initial && partial);
-          assertTrue("Missing code copy control", seen.contains("Copy\n"));
-          assertFalse(seen.contains("Calculating"));
+          assertTrue("Missing draft or stream: initial=" + initial + ", partial=" + partial, initial && partial);
           return;
         }
         SystemClock.sleep(100);
       }
-      fail("Saw partial reply: " + partial + ". Last text: " + text);
+      fail("Unsettled reply: initial=" + initial + ", partial=" + partial + ", last text=" + text);
     }
   }
 }

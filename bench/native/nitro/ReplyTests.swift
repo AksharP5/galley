@@ -27,18 +27,19 @@ final class ReplyTests: XCTestCase {
     for _ in 0..<450 {
       seen = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         .flatMap(\.windows).map(visibleText).joined(separator: "\n")
+        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
       if seen.contains("Calculating") { initial = true }
       let answer = seen.contains("Sixty seconds in one minute.")
       if answer && !seen.contains("Verified.") { partial = true }
       settled = answer && seen.contains("Verified.") ? settled + 1 : 0
       if settled == 5 {
-        XCTAssertTrue(initial && partial, "Missing intermediate message")
-        XCTAssertTrue(seen.contains("seconds = 60;"), "Missing accessible code")
+        XCTAssertTrue(initial && partial, "Missing draft or stream, initial=\(initial), partial=\(partial)")
+        XCTAssertTrue(seen.contains("seconds = 60;"), "Missing accessible code in \(seen)")
         XCTAssertFalse(seen.contains("Calculating"))
         return
       }
       try await Task.sleep(nanoseconds: 100_000_000)
     }
-    XCTFail("Saw partial reply: \(partial). Last text: \(seen)")
+    XCTFail("Unsettled reply, initial=\(initial), partial=\(partial), last text=\(seen)")
   }
 }
