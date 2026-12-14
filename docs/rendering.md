@@ -41,6 +41,10 @@ Use `data-wrap="true"` on a wrapping pre or its container to enable independent 
 
 Keep the empty last item when the source ends in a newline. For highlighting, pass the host tokenizer's line objects and render their tokens in the span. Reuse completed objects and replace the unfinished ones. A trailing newline added by a Markdown parser can disappear on the next token. Keep it in the display, outside the tokenizer's committed prefix.
 
+## Server rendering
+
+Use the same component, source and streaming flag on the server and client. Galley splits plain code into text nodes to preserve selection. React’s `renderToString` may insert invisible `<!-- -->` separators between them. Read the code with `textContent` or use the original source for copying.
+
 ## Optional frame scheduling
 
 ```ts
