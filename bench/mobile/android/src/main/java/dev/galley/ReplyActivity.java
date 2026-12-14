@@ -12,6 +12,9 @@ public final class ReplyActivity extends Activity {
         reply = new WebView(this);
         setContentView(reply);
         reply.getSettings().setJavaScriptEnabled(true);
-        reply.loadUrl("file:///android_asset/reply.html");
+        reply.getSettings().setDomStorageEnabled(true);
+        reply.loadUrl(getIntent().getBooleanExtra("timeline", false)
+            ? "http://127.0.0.1:9153/mobile.html?rows=500"
+            : "file:///android_asset/reply.html");
     }
 }

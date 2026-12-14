@@ -5,13 +5,27 @@ import XCTest
 final class ReplyTests: XCTestCase {
     @MainActor
     func testStreamingReply() async throws {
+        let page = try XCTUnwrap(Bundle(for: ReplyTests.self).url(forResource: "reply", withExtension: "html"))
+        try await run(page)
+    }
+
+    @MainActor
+    func testTimeline() async throws {
+        try await run(XCTUnwrap(URL(string: "http://127.0.0.1:9153/mobile.html?rows=500")))
+    }
+
+    @MainActor
+    private func run(_ url: URL) async throws {
         let delegate = try XCTUnwrap(UIApplication.shared.delegate)
         let window = try XCTUnwrap(delegate.window ?? nil)
         let view = WKWebView(frame: window.bounds)
         window.rootViewController?.view.addSubview(view)
         defer { view.removeFromSuperview() }
-        let page = try XCTUnwrap(Bundle(for: ReplyTests.self).url(forResource: "reply", withExtension: "html"))
-        view.loadFileURL(page, allowingReadAccessTo: page)
+        if url.isFileURL {
+            view.loadFileURL(url, allowingReadAccessTo: url)
+        } else {
+            view.load(URLRequest(url: url))
+        }
         let deadline = Date().addingTimeInterval(75)
         while Date() < deadline {
             try await Task.sleep(for: .milliseconds(100))

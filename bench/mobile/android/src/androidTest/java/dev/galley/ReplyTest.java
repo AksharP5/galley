@@ -2,16 +2,28 @@ package dev.galley;
 
 import static org.junit.Assert.assertEquals;
 
+import android.content.Intent;
 import android.os.SystemClock;
+import androidx.test.core.app.ApplicationProvider;
 import androidx.test.core.app.ActivityScenario;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
 public final class ReplyTest {
     @Test public void streamingReply() {
-        try (var scenario = ActivityScenario.launch(ReplyActivity.class)) {
+        run(false);
+    }
+
+    @Test public void timeline() {
+        run(true);
+    }
+
+    private void run(boolean timeline) {
+        var intent = new Intent(ApplicationProvider.getApplicationContext(), ReplyActivity.class)
+            .putExtra("timeline", timeline);
+        try (var scenario = ActivityScenario.<ReplyActivity>launch(intent)) {
             var result = new AtomicReference<>("");
-            long deadline = SystemClock.elapsedRealtime() + 20000;
+            long deadline = SystemClock.elapsedRealtime() + 75000;
             while (SystemClock.elapsedRealtime() < deadline) {
                 scenario.onActivity(activity -> result.set(activity.reply.getTitle()));
                 String title = result.get();

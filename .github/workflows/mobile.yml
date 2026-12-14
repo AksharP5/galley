@@ -21,10 +21,22 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile && bun run build && bun bench/mobile/build.ts
+      - uses: actions/setup-node@v4
+        if: runner.os == 'macOS'
+        with:
+          node-version: '26'
       - name: Test WKWebView on iOS
         if: runner.os == 'macOS'
-        working-directory: bench/mobile/ios
         run: |
+          export T3=$(mktemp -d)
+          npm exec --yes --package=pnpm@12.26.0 -- bash bench/t3/build.sh >"$RUNNER_TEMP/galley-build.log" 2>&1 || {
+            tail -60 "$RUNNER_TEMP/galley-build.log"
+            exit 1
+          }
+          bash bench/mobile/serve.sh >"$RUNNER_TEMP/galley-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          cd bench/mobile/ios
           export GEM_HOME="$RUNNER_TEMP/galley-gems"
           gem install xcodeproj -v 1.27.0 --no-document
           ruby project.rb
