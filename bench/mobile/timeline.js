@@ -6,7 +6,10 @@ async function testTimeline() {
       await frame();
       if (check()) return;
     }
-    throw Error(message);
+    const viewport = window.list().getScrollableNode();
+    const gap = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+    throw Error(message + ", bottom gap " + gap + "px, streaming " + Boolean(live()) +
+      ", final heading " + document.body.innerText.includes("Complete"));
   }
   const pinned = () => {
     const viewport = window.list().getScrollableNode();
@@ -65,5 +68,5 @@ async function testTimeline() {
 
 testTimeline().then(
   (result) => { document.title = "sample " + JSON.stringify(result); },
-  (error) => { document.title = "failed " + String(error); },
+  (error) => { document.title = "failed " + location.port + " " + String(error); },
 );
