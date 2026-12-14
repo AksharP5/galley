@@ -96,34 +96,47 @@ interface Section {
 // A late definition may turn earlier text into a link. Resolve the document
 // once and put its top-level nodes back in the same mounted React subtrees.
 function resolveLinks(text: string, parts: Section[], plugins: Plugins): Section[] {
+  // A plugin that closes over parts would retain every earlier parse through
+  // the linked options. Keep just the boundaries and which sections can change.
+  const spans = parts.map((part, index, sections) => ({
+    start: part.offset,
+    linked: index === sections.length - 1 || part.linked !== undefined || part.text.includes("["),
+  }));
   let blocks: Root["children"][] | undefined;
   const reuse: Plugins[number] = function () {
     if (blocks) this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
   };
   function split(children: Root["children"]) {
-    const groups: Root["children"][] = parts.map(() => []);
-    let i = 0;
-    for (const child of children) {
-      const offset = child.position?.start.offset;
-      while (offset !== undefined && offset >= (parts[i + 1]?.offset ?? Infinity)) i++;
-      groups[i]!.push(child);
+    // Unpositioned newlines belong to the following section. GFM puts
+    // its unpositioned footnote footer at the very end of the document.
+    const groups: Root["children"][] = [];
+    let start = children.length;
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const end = start;
+      const span = spans[i]!;
+      while (start && (children[start - 1]!.position?.start.offset ?? Infinity) >= span.start)
+        start--;
+      if (span.linked) groups[i] = children.slice(start, end);
     }
     return groups;
   }
-  return parts.map((part, index) => ({
-    ...part,
-    linked: {
-      children: text,
-      remarkPlugins: [...plugins, reuse],
-      rehypePlugins: [
-        () => (root: Root) => {
-          blocks ??= split(root.children);
-          root.children = blocks[index]!.slice();
-          wrapRows(root);
-        },
-      ],
-    },
-  }));
+  return parts.map((part, index) => {
+    if (!spans[index]!.linked) return part;
+    return {
+      ...part,
+      linked: {
+        children: text,
+        remarkPlugins: [...plugins, reuse],
+        rehypePlugins: [
+          () => (root: Root) => {
+            blocks ??= split(root.children);
+            root.children = blocks[index]!.slice();
+            wrapRows(root);
+          },
+        ],
+      },
+    };
+  });
 }
 
 function useRenderer(plugins: Plugins, components: Options["components"]) {
@@ -258,7 +271,9 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       return {
         prefix: kept,
         lines,
-        parts: history.parts[index]!.linked ? resolveLinks(kept, parts, plugins) : parts,
+        parts: history.parts.slice(index).some((part) => part.linked)
+          ? resolveLinks(kept, parts, plugins)
+          : parts,
       };
     }
   }
@@ -281,6 +296,10 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       text.indexOf("\n~~~", start) < 0)
   )
     return linkedAcrossParts ? null : history;
+  // On a large first render, keep the paragraphs after the last possible
+  // reference separate. A late definition can then leave them mounted.
+  const marker = prefix ? -1 : text.lastIndexOf("[");
+  let afterReference: Boundary | undefined;
   let lines = history.lines;
   let last: Boundary | undefined;
   let open: string | undefined;
@@ -313,8 +332,10 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     } else {
       // A top-level fence can also interrupt a paragraph without a blank line.
       open = fence.exec(line)?.[1];
-      if (content && (open || (blank && !continuation.test(line))))
+      if (content && (open || (blank && !continuation.test(line)))) {
         last = { end: contentEnd, offset: start, lines };
+        if (marker >= 0 && start > marker) afterReference ??= last;
+      }
       blank = false;
       if (!content && !definitions && /\S/.test(line)) content = true;
       if (!open && ambiguous.test(line) && !prose.test(line)) break;
@@ -327,11 +348,19 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   if (!last) return linkedAcrossParts ? null : history;
   // Parse existing history in one pass rather than mounting a component per paragraph.
   const offset = history.prefix.length;
+  const first = afterReference ?? last;
   const parts = history.parts.concat({
-    text: section(text, offset, last.end),
+    text: section(text, offset, first.end),
     offset,
     lines: history.lines,
   });
+  if (first !== last) {
+    parts.push({
+      text: section(text, first.offset, last.end),
+      offset: first.offset,
+      lines: first.lines,
+    });
+  }
   const settled = text.slice(0, last.offset);
   // A definition and the paragraphs referring to it now form one stable prefix.
   return {
