@@ -137,6 +137,18 @@ try {
   });
   assert.deepEqual(indexed, { renders: 0, links: ["/guide", "/real"], selected: "items" });
 
+  const citations = await page.evaluate(() => {
+    const lead = "[docs]: /guide\n\nRead **this** in [docs].\n\nSee";
+    window.overrides(lead, true);
+    const button = document.querySelector("p:has(a) button");
+    button.focus();
+    const renders = window.overrides(lead + " [doc", true);
+    window.overrides(lead + " [docs].", true);
+    const links = Array.from(document.querySelectorAll("a"), (a) => a.getAttribute("href"));
+    return { renders, links, focused: button === document.activeElement };
+  });
+  assert.deepEqual(citations, { renders: 0, links: ["/guide", "/guide"], focused: true });
+
   const streamed = await page.evaluate(() => {
     const prefix = "Review **changes**.\n\nHere is the [file][link].";
     window.markdown("", true);

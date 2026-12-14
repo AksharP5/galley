@@ -314,8 +314,13 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     }
   }
   const tail = text.slice(history.prefix.length);
+  // An unfinished label cannot refer to an earlier definition yet.
+  const lastBracket = tail.lastIndexOf("]");
   const reference =
-    (tail.includes("[") || tail.includes("]:")) && text.includes("]:") && definitionStart.test(text)
+    lastBracket >= 0 &&
+    (tail.includes("[") || tail.includes("]:")) &&
+    text.includes("]:") &&
+    definitionStart.test(text)
       ? text.indexOf("[")
       : -1;
   // Brackets in a standalone code sample cannot change earlier links.
@@ -325,7 +330,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   // GFM creates one footer for the whole reply, including the live part.
   const resolve =
     linkedAcrossParts || (plugins.length > 0 && reference >= 0 && text.includes("[^"));
-  const through = reference < 0 ? -1 : Math.max(text.lastIndexOf("["), text.lastIndexOf("]:"));
+  const through = reference < 0 ? -1 : prefix.length + lastBracket;
   let start = history.prefix.length;
   if (
     text.startsWith("\ufeff") ||
@@ -371,9 +376,15 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       if (linkedAcrossParts && start > through) content = true;
       blank = true;
     } else {
-      // An indented paragraph after a blank line can still be part of an
-      // invisible footnote definition. Wait for a top-level block.
-      if (definitions && blank && start > through && !/^[ \t]/.test(line)) definitions = false;
+      // A paragraph like "Read [docs]." is visible even when it contains
+      // the last link. Indented text can still belong to a footnote.
+      if (
+        definitions &&
+        blank &&
+        !/^[ \t]/.test(line) &&
+        (start > through || (lineEnd > through && prose.test(line)))
+      )
+        definitions = false;
       // A top-level fence can also interrupt a paragraph without a blank line.
       open = fence.exec(line)?.[1];
       // Even across references, a fence can stand alone after visible prose.
