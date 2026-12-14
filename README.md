@@ -87,9 +87,9 @@ Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select t
 
 ## Performance
 
-In a [Chromium test](docs/evaluation.md), 24 updates to a long reply with a link, a list and code took **15 ms** with Galley and **200 ms** with `react-markdown`. The same test on a short paragraph took 11.9 and 13.6 ms. These totals cover rendering through layout. Your app still pays for painting, highlighting and any work it does on each update.
+In a [Chromium test](docs/evaluation.md), Galley spent **16.65 ms** rendering 24 updates to a reply with a link, a list, a code block and 260 paragraphs. `react-markdown` spent **193.50 ms**. On a short paragraph the totals were 14.55 and 15.90 ms. These measurements cover rendering through layout. Your app still pays for painting, highlighting and any work it does on each update.
 
-Keeping sections mounted costs memory. With 880 streamed paragraphs, the test page used 5.85 MB of JavaScript heap with Galley and 4.69 MB with `react-markdown`.
+Keeping sections mounted costs memory. With 880 streamed paragraphs, the test page used 5.51 MB of JavaScript heap with Galley and 4.70 MB with `react-markdown`.
 
 Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to repeat the comparison.
 
