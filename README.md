@@ -1,50 +1,48 @@
 # Galley
 
-Galley renders streaming AI replies in React. When the next word arrives, it reuses finished paragraphs so the browser can spend less time rendering the same text.
+Galley renders streaming Markdown in React. When a new word arrives, it reuses the finished parts of the reply and parses the part that changed.
 
 ```tsx
 import { Galley } from "@aksharp5/galley/markdown";
 
-<Galley key={message.id} content={message.text} streaming={message.streaming} />
+<Galley key={message.id} streaming={message.streaming}>
+  {message.text}
+</Galley>
 ```
 
-Pass the **full reply so far** on each update. Set `streaming` to `false` when the reply finishes or stops. Give each reply its own key. Your app owns the conversation, tools, approvals and scrolling.
+Pass the **full reply so far** on every update. Set `streaming` to `false` when the reply finishes or stops. Give each reply its own key. Your app keeps control of scrolling, tool calls, approvals and message history.
 
-## Add it to a React app
+## Install
 
-Galley uses React 18 or newer and `react-markdown` 10. Install from GitHub with npm. The repository builds the package during installation.
+Use React 18 or newer. Install from GitHub with npm.
 
 ```sh
 npm install github:AksharP5/galley react-markdown@^10.1.0
 ```
 
-Already using `react-markdown`? Keep your components and pass the text as children.
+If you use `react-markdown`, keep your components and options. You can also pass the reply as `content`.
 
 ```tsx
-import { Galley } from "@aksharp5/galley/markdown";
-
-<Galley key={message.id} streaming={message.streaming} components={components}>
-  {message.text}
-</Galley>
+<Galley
+  key={message.id}
+  content={message.text}
+  streaming={message.streaming}
+  components={components}
+/>
 ```
 
-Reuse the same `components` object between updates. Galley keeps the parser’s URL handling, HTML rules and source positions. Plugins, filters and other Markdown options run on the whole reply because they can depend on distant parts of the document.
+## What changes
 
-## What happens as the answer grows
+- **Prose and lists.** Galley keeps independent sections mounted as the next one grows. A correction, list continuation or late link definition can cause earlier text to be parsed again.
+- **Code.** Galley can append plain code without replacing earlier lines. A custom highlighter still receives the full code string. Reuse your `components` object between renders.
+- **Completion.** Finishing a stream keeps existing sections mounted so readers can keep their selection. Opening a saved reply parses it once as a complete document.
+- **Plugins and filters.** Options that can affect the entire document use the regular `react-markdown` path. Keep these options if your app depends on them. Galley preserves the parser’s URL handling, HTML rules and source positions.
 
-Imagine a reply with two finished paragraphs and a third that’s still growing. Galley lets React reuse the first two while the Markdown parser works on the third. If the sender corrects an earlier paragraph, Galley renders the change. When the reply finishes, the paragraphs stay mounted so a reader can keep a selection.
+Already have a parser? [Use your own renderer](docs/rendering.md) to reuse blocks or highlighted lines. If updates arrive faster than the display can show them, [schedule full snapshots](docs/rendering.md#optional-frame-scheduling). Skip that step when your app already batches updates.
 
-The shortcut works on simple, single-line paragraphs separated by blank lines. At a list, fence, reference or other ambiguous boundary, Galley keeps the remaining text together. An existing completed message starts as one document. A reply that starts with a large code block may see little benefit from the Markdown component.
+## Try it
 
-| If your app already has… | Use |
-| --- | --- |
-| A parser that knows where blocks or code lines end | [`createBlockRenderer`](docs/rendering.md) to keep your own React or native views |
-| More text updates than the display can show | [`createStream`](docs/rendering.md#optional-frame-scheduling) to paint the latest snapshot each frame |
-| Batching in the host | Keep that batching. An extra queue made [OpenCode](docs/opencode.md) slower during bursts. |
-
-## Try the example
-
-With Bun 1.4.4, run these commands in a clone.
+In a clone with Bun 1.4.4, run
 
 ```sh
 bun install --frozen-lockfile
@@ -52,18 +50,12 @@ bun run example
 python3 -m http.server 8080 --bind 127.0.0.1 --directory .local/example
 ```
 
-Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select text as it arrives, then stop and replay the answer. [View the example source](example/reply.tsx).
+Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select text as it arrives, then stop and replay the answer. [View the source](example/reply.tsx).
 
-## Evidence
+## Performance
 
-In [two browser runs](docs/evaluation.md#react-markdown-comparison), Galley spent 91–92% less time updating a 260-paragraph reply than `react-markdown`. A short reply was about even. A link defined at the end forced a full parse and took slightly longer to finish.
+In [Chromium](docs/evaluation.md), 24 updates to a long reply containing a link, a list and code took 17.6 ms with Galley and 224.7 ms with `react-markdown`. Appending to 1,000 lines of code took 54.4 ms and 194.2 ms respectively. These timings measure rendering through layout. Short replies showed little difference. Opening the mixed reply took 1.5 ms longer with Galley.
 
-Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to compare the Markdown component with `react-markdown` on identical replies. Set `CHROMIUM` to your browser executable if it isn’t at `/usr/bin/chromium`.
+Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to repeat the comparison.
 
-The [full T3 Code demo](docs/app.md#try-the-app) uses the lower-level renderer and T3’s own Markdown parser. On a long prose reply, the integration used 21% less main-thread time than T3 with the standalone fixes alone. The standalone fixes accounted for most of the improvement on code. Short replies were about even and idle work sometimes increased. [See the measurements and limitations](docs/app.md).
-
-[Native app tests](docs/t3.md#native-clients) check the scheduler with T3’s own Expo and Nitro renderers on Android and iOS. They cover visible updates and completion. Native speed is still unmeasured.
-
-## License
-
-[MIT](LICENSE). The host comparisons are independent experiments. T3 Code and OpenCode are separate projects. Their patches include [upstream source notices](bench/NOTICE.md).
+[MIT](LICENSE)

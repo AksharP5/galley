@@ -39,7 +39,7 @@ const Lines = createBlockRenderer<string, undefined>(
 
 Use `data-wrap="true"` on a wrapping pre or its container to enable independent line boxes. For horizontal scrolling, omit the attribute or set it to `"false"`. The React grouping still works.
 
-Keep the empty last item when the source ends in a newline. For highlighting, pass the host tokenizer's line objects and render their tokens in the span. Reuse completed objects and replace the unfinished ones. A trailing newline added by a Markdown parser can disappear on the next token. Keep it in the display, outside the tokenizer's committed prefix. See the [T3 adapter](t3.md) for the handling of corrections and multiline syntax.
+Keep the empty last item when the source ends in a newline. For highlighting, pass the host tokenizer's line objects and render their tokens in the span. Reuse completed objects and replace the unfinished ones. A trailing newline added by a Markdown parser can disappear on the next token. Keep it in the display, outside the tokenizer's committed prefix.
 
 ## Optional frame scheduling
 
