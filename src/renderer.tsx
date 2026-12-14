@@ -1,12 +1,13 @@
 "use client";
 
 import type { Element, Root } from "hast";
-import type { Paragraph as MarkdownParagraph, Root as MarkdownRoot, Text } from "mdast";
+import type { Root as MarkdownRoot } from "mdast";
 import { memo, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import type { Options } from "react-markdown";
 import { CodeBlock, Paragraph } from "./elements.js";
 import { createGroups } from "./groups.js";
+import { proseParser } from "./prose.js";
 import { createRowParser, RowContainer, shift, wrapRows } from "./rows.js";
 import type { Plugins } from "./rows.js";
 
@@ -57,33 +58,6 @@ function literalCode(text: string, needsPosition: boolean) {
     };
   }
   return { header, restore };
-}
-
-function lineRange(end: number) {
-  return {
-    start: { line: 1, column: 1, offset: 0 },
-    end: { line: 1, column: end + 1, offset: end },
-  };
-}
-
-// Keep React Markdown's paragraph mounted if later text adds formatting.
-// Trailing spaces belong to the paragraph but fall outside its text node.
-function paragraph(positions: boolean): Plugins {
-  return [
-    function () {
-      this.parser = (text): MarkdownRoot => {
-        let end = text.length;
-        while (text[end - 1] === " " || text[end - 1] === "\t") end--;
-        const content: Text = { type: "text", value: text.slice(0, end) };
-        const block: MarkdownParagraph = { type: "paragraph", children: [content] };
-        if (positions) {
-          block.position = lineRange(text.length);
-          content.position = lineRange(end);
-        }
-        return { type: "root", children: [block] };
-      };
-    },
-  ];
 }
 
 interface Section {
@@ -203,7 +177,7 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
       prepare: () => prepare,
       customCode,
       positions: Boolean(components),
-      paragraph: paragraph(Boolean(components?.p)),
+      paragraphs: proseParser(Boolean(components)),
       parseRows: createRowParser(plugins),
       components: {
         "galley-p": Paragraph,
@@ -234,12 +208,11 @@ const Part = memo(function Part({
     // GFM needs a table delimiter, task, footnote, strike or autolink.
     // Escapes and character references can introduce autolink punctuation.
     const gfm = !code && plugins.length && gfmSyntax.test(text) ? plugins : undefined;
-    const plain = !gfm && /^\p{L}/u.test(text) && !/[\0\\`*_\[<&\r\n]/.test(text);
     source = {
       children: code?.header ?? text,
-      remarkPlugins: code ? [code.restore] : plain ? renderer.paragraph : gfm,
+      remarkPlugins: code ? [code.restore] : gfm ?? renderer.paragraphs,
       rehypePlugins:
-        (!plain && !code) || (renderer.positions && offset) ? [sectionTree(offset, lines)] : undefined,
+        !code || (renderer.positions && offset) ? [sectionTree(offset, lines)] : undefined,
     };
   }
   return (
@@ -336,9 +309,10 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       text.indexOf("\n~~~", start) < 0)
   )
     return resolve ? null : history;
-  // On the first render, keep prose after the last link or GFM syntax
-  // separate. It can skip both the extra parser and later link resolution.
-  const marker = prefix ? -1 : plugins.length ? text.search(gfmSyntax) : text.lastIndexOf("[");
+  // On first open, let a run of prose before or after a table, code sample
+  // or link use the simpler parser. Both cuts must be safe independently.
+  let seenSyntax = false;
+  let beforeSyntax: Boundary | undefined;
   let afterSyntax: Boundary | undefined;
   let lines = history.lines;
   let last: Boundary | undefined;
@@ -374,22 +348,30 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       open = fence.exec(line)?.[1];
       if (content && (open || (blank && !continuation.test(line)))) {
         last = { end: contentEnd, offset: start, lines };
-        if (marker >= 0 && start > marker) afterSyntax ??= last;
+        if (seenSyntax) afterSyntax ??= last;
       }
       blank = false;
       if (!content && !definitions && /\S/.test(line)) content = true;
       if (!open && ambiguous.test(line) && !prose.test(line)) break;
     }
-    if (afterSyntax && plugins.length && gfmSyntax.test(line)) afterSyntax = undefined;
+    if (
+      !prefix &&
+      line &&
+      (!prose.test(line) || /[\\_\[<&]/.test(line) || (plugins.length && gfmSyntax.test(line)))
+    ) {
+      if (!seenSyntax && reference < 0) beforeSyntax = last;
+      seenSyntax = true;
+      afterSyntax = undefined;
+    }
     if (!blank) contentEnd = lineEnd;
     if (end < 0) break;
     start = end + 1;
     lines++;
   }
   if (!last) return resolve ? null : history;
-  // Parse existing history in one pass rather than mounting a component per paragraph.
+  // Mount at most two sections for existing history, even in a long reply.
   const offset = history.prefix.length;
-  const first = afterSyntax ?? last;
+  const first = afterSyntax && afterSyntax !== last ? afterSyntax : beforeSyntax ?? last;
   const parts = history.parts.concat({
     text: section(text, offset, first.end),
     offset,

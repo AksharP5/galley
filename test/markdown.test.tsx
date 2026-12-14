@@ -97,6 +97,24 @@ test("literal text and ambiguous block boundaries agree with react-markdown", ()
   }
 });
 
+test("formatted paragraphs pass the same text and source ranges to custom renderers", () => {
+  const components: Components = {
+    p: ({ node, children }) => <p data-tree={JSON.stringify(node)}>{children}</p>,
+  };
+  const intro = "See [docs](/docs).\n\nRésumé **deux mots**. \t\r\n\r\n";
+  for (const line of [
+    "Use `Map<A, B>` and *compare* 𝓐 with **B**.",
+    "Read `a\tb` with *trailing spaces* \t",
+    "Read ` padded code ` and ***nested*** markup.",
+    "Keep a**b**c, ``a`b`` and **unfinished",
+  ]) {
+    const source = intro + line + "\n\nDone.";
+    expect(renderToStaticMarkup(<Galley components={components}>{source}</Galley>)).toBe(
+      renderToStaticMarkup(<Markdown components={components}>{source}</Markdown>),
+    );
+  }
+});
+
 test("GFM paragraphs keep source ranges and recognize links as punctuation arrives", () => {
   const components: Components = {
     p: ({ node, children }) => (
