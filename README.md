@@ -14,10 +14,16 @@ Pass the **full reply so far** on every update. Set `streaming` to `false` when 
 
 ## Install
 
-Use React 18 or newer. Install from GitHub with npm.
+Use React 18 or newer. The npm command builds Galley from GitHub using its `prepare` script.
 
 ```sh
 npm install github:AksharP5/galley react-markdown@^10.1.0
+```
+
+**For Bun, pnpm or projects that block install scripts**, download the `galley` artifact from a [passing main build](https://github.com/AksharP5/galley/actions/workflows/check.yml?query=branch%3Amain+status%3Asuccess). Unzip it and install the included `.tgz` file. Replace `bun add` with `pnpm add` or `npm install` as needed.
+
+```sh
+bun add ./aksharp5-galley-0.1.0.tgz react-markdown@^10.1.0
 ```
 
 If you use `react-markdown`, keep your components and options. You can also pass the reply as `content`.
