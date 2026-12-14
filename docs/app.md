@@ -8,6 +8,22 @@ The [demo](#try-the-app) runs the T3 composer, local server, WebSocket, SQLite s
 
 **Stock** is the original app. **Host** adds the [scrolling](../bench/t3/follow.patch), [grammar loading](../bench/t3/highlight.patch) and [line styling](../bench/t3/host.patch) changes. **Galley** uses the same scrolling and loading changes with the [React adapter](../bench/t3/galley.patch) for groups of blocks and highlighted lines.
 
+The patched web build passed [211 tests across 14 files](../bench/t3/test.sh). In the full production app the largest change came from the independent T3 fixes. Galley’s clearest additional gain was main-thread time during long prose, down from 632 to 507 ms on average across the two runs. The user saw the end of that answer only 9.5 ms earlier on average.
+
+| Milliseconds, both runs | Stock | Host | Galley |
+| --- | ---: | ---: | ---: |
+| Send to finished short reply | 604 / 614 | 610 / 607 | 606 / 641 |
+| Send to finished prose | 2,927 / 2,953 | 2,739 / 2,707 | 2,714 / 2,713 |
+| Main-thread work during prose | 670 / 776 | 653 / 611 | 508 / 506 |
+| Longest frame gap during prose | 57 / 71 | 102 / 71 | 53 / 53 |
+| Slowest observed prose update | 141 / 145 | 149 / 124 | 151 / 175 |
+| Send to finished code | 3,711 / 3,742 | 2,596 / 2,492 | 2,543 / 2,468 |
+| Main-thread work during code | 837 / 963 | 815 / 687 | 743 / 662 |
+| Longest frame gap during code | 208 / 288 | 150 / 124 | 122 / 111 |
+| Work in three idle seconds after code | 2.4 / 2.8 | 2.9 / 2.2 | 2.6 / 2.5 |
+
+These [samples marked `4e01183`](../bench/t3/app.jsonl) used the stock, host, Galley sequence and its reverse on a shared Intel Core i5-14400F Linux desktop with Chromium 155.0.8059.84 at 1,240 × 780. The slowest observed prose update took longer with Galley both times. Only five or six distinct tails reached the DOM, so the reported p95 is the maximum of a small sample. Short replies showed no consistent benefit. Retained heap after code was within 0.5 MiB across the six runs. All 18 idle windows recorded zero layouts. Idle work after prose varied from 2.5 to 48.7 ms. Two runs per build cannot resolve small differences or establish the cause of idle outliers.
+
 ## Earlier comparison on T3 Code ef54fc1
 
 To reproduce this section, use the [earlier benchmark checkout](https://github.com/AksharP5/galley/tree/606f4b6) with [T3 Code ef54fc1](https://github.com/pingdotgg/t3code/tree/ef54fc1eb74a254b4848f036019590868679d0ba). At that revision, the selection and tokenizer fixes were applied only to Host and Galley. The following data predates their inclusion upstream.
