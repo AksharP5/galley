@@ -1,19 +1,16 @@
 name: T3 React Native
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        required: true
+        options: [android, ios]
 permissions:
   contents: read
 jobs:
   native:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-26
-            platform: ios
-          - os: ubuntu-latest
-            platform: android
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ inputs.platform == 'ios' && 'macos-26' || 'ubuntu-latest' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -22,10 +19,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: Build T3 for ${{ matrix.platform }}
-        run: npm exec --yes --package=pnpm@12.26.0 -- bash bench/native/rn/run.sh ${{ matrix.platform }}
+      - name: Build T3 for ${{ inputs.platform }}
+        run: npm exec --yes --package=pnpm@12.26.0 -- bash bench/native/rn/run.sh ${{ inputs.platform }}
       - uses: actions/upload-artifact@v4
-        if: matrix.platform == 'android'
+        if: inputs.platform == 'android'
         with:
           name: rn-android
           path: ${{ runner.temp }}/apks/*.apk
