@@ -4,6 +4,8 @@ Galley renders the changing part of an AI reply while the host keeps its own Mar
 
 This is a private ESM package. The [T3 Code](docs/t3.md) and [OpenCode](docs/opencode.md) experiments compare real host components with their existing renderers. These integrations run in disposable checkouts. Keep OpenCode's existing renderer. Its client already batches events, and another queue made burst latency worse.
 
+The [mobile tests](docs/t3.md#mobile-webviews) exercise the package and T3’s production web timeline in iOS WKWebView and Android WebView. The separate T3 React Native and Nitro clients still use their own native text renderers.
+
 ## Try it
 
 Use Bun 1.4.4. Run these commands in the checkout.

@@ -12,6 +12,13 @@ const workloads = {
   long: { rows: 2000, prefix: prose, count: 60, period: 25 },
   steady: { rows: 2000, prefix: prose, count: 60, period: 25, settle: 1400 },
   huge: { rows: 2000, prefix: prose.repeat(6), count: 60, period: 25, settle: 1400 },
+  unique: {
+    rows: 2000,
+    prefix: Array.from({ length: 1560 }, (_, i) => paragraph(i)).join(""),
+    count: 60,
+    period: 25,
+    settle: 1400,
+  },
   burst: { rows: 2000, prefix: prose, count: 180, period: 5 },
   code: { rows: 2000, prefix: codePrefix + "```\n\n", count: 90, period: 10 },
   smallCode: { rows: 0, prefix: "```ts\n// ", count: 48, period: 25 },
@@ -26,7 +33,7 @@ const workloads = {
 const quantile = (values, p) => values.toSorted((a, b) => a - b)[Math.ceil(values.length * p) - 1];
 const round = (x) => Math.round(x * 10) / 10;
 
-async function run(browser, build, workload) {
+async function run(browser, build, workload, phase) {
   const growing = workload === "open" || workload === "smallCode";
   const { rows, prefix, count, period, settle = 350 } = workloads[workload];
   const { page, errors } = await open(browser, build, rows);
@@ -70,7 +77,7 @@ async function run(browser, build, workload) {
   await cdp.send("HeapProfiler.collectGarbage");
   const before = await metrics();
   const { latency, commit, queue, gaps, seen, duration, end, distance } = await page.evaluate(
-    async ({ prefix, count, period, growing }) => {
+    async ({ prefix, count, period, growing, phase }) => {
       const viewport = window.list().getScrollableNode();
       const now = () => performance.now();
       const live = document.querySelector(".chat-markdown[data-streaming]");
@@ -84,9 +91,11 @@ async function run(browser, build, workload) {
         URL.createObjectURL(
           new Blob(
             [
-              "onmessage = ({data: {count, period}}) => {" +
-                "const start = performance.now(); let i=0;" +
-                "function send(){postMessage([++i,performance.timeOrigin+performance.now()]);if(i<count)setTimeout(send,start+i*period-performance.now())}send()}",
+              "onmessage = ({data: {count, period, deadline}}) => {" +
+                "const start = deadline ? deadline-performance.timeOrigin : performance.now(); let i=0;" +
+                "function send(){postMessage([++i,performance.timeOrigin+performance.now()]);if(i<count)setTimeout(send,start+i*period-performance.now())}" +
+                "if(deadline)setTimeout(send,start-performance.now());else send()};" +
+                (phase === undefined ? "" : "postMessage(null)"),
             ],
             { type: "text/javascript" },
           ),
@@ -109,8 +118,17 @@ async function run(browser, build, workload) {
       const observer = new MutationObserver(() => record(commit, now()));
       observer.observe(live, { subtree: true, childList: true, characterData: true });
       const channel = new MessageChannel();
-      const start = now();
+      // At 60 Hz a 25 ms stream lands at two recurring offsets. Give each
+      // build the same offsets without making the producer wait for paints.
+      let start = now();
       let last = start;
+      if (phase !== undefined) {
+        await new Promise((resolve) => {
+          worker.onmessage = resolve;
+        });
+        last = await new Promise(requestAnimationFrame);
+        start = last + 1000 / 30 + phase;
+      }
       worker.onmessage = ({ data: [i, published] }) => {
         sent.push(now());
         queue.push(sent.at(-1) + performance.timeOrigin - published);
@@ -119,7 +137,11 @@ async function run(browser, build, workload) {
           : (i % 12 === 0 ? "\n\nBatch " : " item") + i;
         window.push(text);
       };
-      worker.postMessage({ count, period });
+      worker.postMessage({
+        count,
+        period,
+        deadline: phase === undefined ? undefined : performance.timeOrigin + start,
+      });
       while (latency.length < count) {
         const frame = await new Promise(requestAnimationFrame);
         gaps.push(frame - last);
@@ -167,7 +189,7 @@ async function run(browser, build, workload) {
       }
       throw Error("Final text or end position did not settle");
     },
-    { prefix, count, period, growing },
+    { prefix, count, period, growing, phase },
   );
   const after = await metrics();
   await page.waitForTimeout(350);
@@ -175,6 +197,12 @@ async function run(browser, build, workload) {
   const settled = await metrics();
   await page.waitForTimeout(500);
   const idle = await metrics();
+  // Include one full cycle of the host's three-second connection poll.
+  let idle3000;
+  if (phase !== undefined) {
+    await page.waitForTimeout(2500);
+    idle3000 = round(((await metrics()).TaskDuration - settled.TaskDuration) * 1000);
+  }
   assert.equal(latency.length, count);
   assert.equal(commit.length, count);
   assert.deepEqual(errors, []);
@@ -182,6 +210,7 @@ async function run(browser, build, workload) {
   return {
     workload,
     build,
+    phase,
     start: round(start),
     prepare: round(prepare),
     p50: round(quantile(latency, 0.5)),
@@ -202,7 +231,9 @@ async function run(browser, build, workload) {
     layout: round((after.LayoutDuration - before.LayoutDuration) * 1000),
     script: round((after.ScriptDuration - before.ScriptDuration) * 1000),
     task: round((after.TaskDuration - before.TaskDuration) * 1000),
+    heapMiB: round(settled.JSHeapUsedSize / 1048576),
     heap: round((settled.JSHeapUsedSize - before.JSHeapUsedSize) / 1048576),
+    idle3000,
     idle: round((idle.TaskDuration - settled.TaskDuration) * 1000),
   };
 }
@@ -215,7 +246,8 @@ try {
     for (const workload of names.length ? names : Object.keys(workloads)) {
       const builds = process.env.BUILDS?.split(",") ?? ["control", "host", "galley"];
       for (const build of i % 2 ? builds.reverse() : builds) {
-        console.log(JSON.stringify(await run(browser, build, workload)));
+        const phase = process.env.MATCH_FRAMES === "1" ? (i * 3) % 8 : undefined;
+        console.log(JSON.stringify(await run(browser, build, workload, phase)));
       }
     }
   }
