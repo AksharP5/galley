@@ -57,7 +57,9 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:1.2.1"
 }
 GRADLE
+  # R8 otherwise inlines shared classes that the separate instrumentation APK still needs.
   ./gradlew app:assembleRelease app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64 \
+    -Pandroid.enableMinifyInReleaseBuilds=false -Pandroid.enableShrinkResourcesInReleaseBuilds=false \
     --max-workers=2 --no-daemon --no-build-cache -Pkotlin.incremental=false -x lint
   out=${RUNNER_TEMP:-$work}/apks
   mkdir -p "$out"

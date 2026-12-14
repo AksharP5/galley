@@ -1,10 +1,6 @@
 name: T3 React Native
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'bench/native/rn/**'
-      - '.github/workflows/native-rn.yml'
 permissions:
   contents: read
 jobs:
@@ -13,6 +9,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: macos-26
+            platform: ios
           - os: ubuntu-latest
             platform: android
     runs-on: ${{ matrix.os }}

@@ -6,6 +6,8 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.assertEquals;
@@ -34,16 +36,20 @@ public class ThreadTest {
             boolean streamed = false;
             int settled = 0;
             StringBuilder text = new StringBuilder();
+            // onActivity waits for UI idle, which can skip the entire stream.
+            AtomicReference<View> root = new AtomicReference<>();
+            app.onActivity(activity -> root.set(activity.getWindow().getDecorView()));
             for (int i = 0; i < 600; i++) {
                 text.setLength(0);
-                app.onActivity(activity -> collect(activity.getWindow().getDecorView(), text));
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> collect(root.get(), text));
                 if (text.indexOf("Calculating") >= 0) started = true;
                 boolean paragraph = text.indexOf("Sixty seconds") >= 0;
                 boolean code = text.indexOf("seconds = 60") >= 0;
                 if (paragraph && !code) streamed = true;
                 settled = paragraph && code ? settled + 1 : 0;
                 if (settled == 5) {
-                    assertTrue("Missing partial reply", started && streamed);
+                    assertTrue("Missing draft or stream: initial=" + started + ", partial=" + streamed,
+                        started && streamed);
                     assertTrue("Missing code wrap action", text.indexOf("Wrap lines") >= 0);
                     assertEquals(-1, text.indexOf("Calculating"));
                     return;
