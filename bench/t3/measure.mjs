@@ -62,14 +62,31 @@ async function run(browser, build, workload, phase) {
     }
     throw Error("Opening did not settle");
   });
-  const prepare = await page.evaluate(async (text) => {
+  const { prepare, visible } = await page.evaluate(async (text) => {
     const start = performance.now();
     window.push(text + "Results");
     const live = document.querySelector(".chat-markdown[data-streaming]");
     for (let i = 0; i < 180; i++) {
       await new Promise(requestAnimationFrame);
       if (text.startsWith("```") && !live.querySelector(".chat-markdown-shiki code")) continue;
-      if (live.textContent.trimEnd().endsWith("Results")) return performance.now() - start;
+      if (!live.textContent.trimEnd().endsWith("Results")) continue;
+      const prepare = performance.now() - start;
+      if (!text.startsWith("```")) return { prepare };
+      const code = live.querySelector(".chat-markdown-shiki code");
+      const viewport = window.list().getScrollableNode();
+      for (let frame = 0; frame < 180; frame++) {
+        await new Promise(requestAnimationFrame);
+        const box = code.getBoundingClientRect();
+        const clip = viewport.getBoundingClientRect();
+        if (
+          box.bottom > clip.top &&
+          box.top < clip.bottom &&
+          code.checkVisibility({ opacityProperty: true })
+        ) {
+          return { prepare, visible: performance.now() - start };
+        }
+      }
+      throw Error("Highlighted code did not enter the viewport");
     }
     throw Error("Missing initial content");
   }, prefix);
@@ -213,6 +230,7 @@ async function run(browser, build, workload, phase) {
     phase,
     start: round(start),
     prepare: round(prepare),
+    visible: visible === undefined ? undefined : round(visible),
     p50: round(quantile(latency, 0.5)),
     p95: round(quantile(latency, 0.95)),
     arrival95: round(

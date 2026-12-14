@@ -1,0 +1,125 @@
+diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/ChatMarkdown.tsx
+--- a/apps/web/src/components/ChatMarkdown.tsx
++++ b/apps/web/src/components/ChatMarkdown.tsx
+@@ -82,5 +82,4 @@
+ import { AsyncResult, Atom } from "effect/reactivity";
+ import React, {
+-  Suspense,
+   type ComponentProps,
+   type ClipboardEvent as ReactClipboardEvent,
+@@ -219,5 +218,5 @@
+ import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
+ import { IssueLinkPreview, IssueLinkPreviewFallback } from "./issue/IssueLinkPreview";
+-import { MarkdownCodeBlock, SuspenseShikiCodeBlock } from "./chat/MarkdownCodeBlock";
++import { MarkdownCodeBlock, ShikiCodeBlock } from "./chat/MarkdownCodeBlock";
+ import { createMarkdownRenderer } from "./chat/markdownRenderer";
+ import type { MarkdownExtensions, WordsHastOptions } from "../markdown/wordsHast";
+@@ -2060,18 +2059,11 @@
+         fallback={<pre {...props}>{children}</pre>}
+       >
+-        <Suspense
+-          fallback={
+-            <pre {...props} className="invisible" aria-hidden>
+-              {children}
+-            </pre>
+-          }
+-        >
+-          <SuspenseShikiCodeBlock
+-            className={codeBlock.className}
+-            code={codeBlock.code}
+-            themeName={diffThemeName}
+-            isStreaming={isStreaming}
+-          />
+-        </Suspense>
++        <ShikiCodeBlock
++          className={codeBlock.className}
++          code={codeBlock.code}
++          themeName={diffThemeName}
++          isStreaming={isStreaming}
++          fallback={<pre {...props} className="invisible" aria-hidden>{children}</pre>}
++        />
+       </RenderErrorBoundary>
+     );
+diff --git a/apps/web/src/components/chat/MarkdownCodeBlock.tsx b/apps/web/src/components/chat/MarkdownCodeBlock.tsx
+--- a/apps/web/src/components/chat/MarkdownCodeBlock.tsx
++++ b/apps/web/src/components/chat/MarkdownCodeBlock.tsx
+@@ -1,6 +1,10 @@
++import { useAtomValue } from "@effect/atom-react";
++import * as Cause from "effect/Cause";
++import * as Effect from "effect/Effect";
++import { AsyncResult, Atom } from "effect/reactivity";
+ import { useGT } from "gt-react";
+ import { PlayIcon, WrapTextIcon, CheckIcon, CopyIcon } from "lucide-react";
+ import { toHtml } from "hast-util-to-html";
+-import React, { use, useEffect, useState, type ReactNode } from "react";
++import React, { useEffect, useMemo, useState, type ReactNode } from "react";
+
+ import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+@@ -271,5 +275,6 @@
+ }
+
+-interface SuspenseShikiCodeBlockProps {
++interface ShikiCodeBlockProps {
++  fallback: ReactNode;
+   className: string | undefined;
+   code: string;
+@@ -278,10 +283,11 @@
+ }
+
+-export function SuspenseShikiCodeBlock({
++export function ShikiCodeBlock({
++  fallback,
+   className,
+   code,
+   themeName,
+   isStreaming,
+-}: SuspenseShikiCodeBlockProps) {
++}: ShikiCodeBlockProps) {
+   const [hasStreamed, setHasStreamed] = useState(isStreaming);
+   if (isStreaming && !hasStreamed) setHasStreamed(true);
+@@ -304,4 +310,5 @@
+   return (
+     <UncachedShikiCodeBlock
++      fallback={fallback}
+       code={code}
+       language={language}
+@@ -315,4 +322,5 @@
+
+ interface UncachedShikiCodeBlockProps {
++  fallback: ReactNode;
+   code: string;
+   language: string;
+@@ -323,5 +331,24 @@
+ }
+
+-function UncachedShikiCodeBlock({
++type Loader = ReturnType<typeof getSyntaxHighlighterPromise>;
++type Highlighter = Awaited<Loader>;
++
++// React can hold the Suspense fallback for 300 ms after the grammar loads.
++// Subscribe to T3's shared promise so the highlighted lines appear when ready.
++const languageAtom = Atom.family((loader: Loader) =>
++  Atom.make(Effect.promise(() => loader)).pipe(Atom.keepAlive),
++);
++
++function UncachedShikiCodeBlock({ fallback, ...props }: UncachedShikiCodeBlockProps) {
++  const loader = useMemo(() => getSyntaxHighlighterPromise(props.language), [props.language]);
++  const result = useAtomValue(languageAtom(loader));
++  if (AsyncResult.isFailure(result)) throw Cause.squash(result.cause);
++  return AsyncResult.isSuccess(result)
++    ? <HighlightedBlock {...props} highlighter={result.value} />
++    : fallback;
++}
++
++function HighlightedBlock({
++  highlighter,
+   code,
+   language,
+@@ -330,6 +357,5 @@
+   isStreaming,
+   preserveLines,
+-}: UncachedShikiCodeBlockProps) {
+-  const highlighter = use(getSyntaxHighlighterPromise(language));
++}: Omit<UncachedShikiCodeBlockProps, "fallback"> & { highlighter: Highlighter }) {
+   const incrementalHighlight = preserveLines
+     ? createIncrementalHighlightedDocument(highlighter, language, themeName)

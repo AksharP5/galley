@@ -48,6 +48,7 @@ async function check(browser, build) {
   for (const piece of pieces) {
     text += piece;
     await push(text);
+    if (text.includes("```ts")) await live.locator(".chat-markdown-shiki code").waitFor();
     states.push(
       await live.evaluate((el) => ({
         text: el.innerText,
@@ -308,6 +309,11 @@ async function prose(browser, build) {
     "- item\n\n  nested\n\nNext plain text",
   ]) {
     await push(text);
+    if (text.startsWith("```")) {
+      const code = live.locator(".chat-markdown-shiki code");
+      await code.waitFor();
+      assert.match(await code.ariaSnapshot(), /first Next plain text/);
+    }
     trees.push(await live.ariaSnapshot());
   }
   await push(prefix + "\n\nLast paragraph\n\nOne more");

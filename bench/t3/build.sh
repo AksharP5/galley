@@ -17,21 +17,36 @@ build() {
   (cd apps/web && node_modules/.bin/vp build --outDir "dist/$1")
 }
 build control
-git apply "$here/code.patch"
-git apply "$here/keep.patch" "$here/host.patch"
-build host
-git apply -R "$here/keep.patch" "$here/host.patch"
+if [[ -n ${FOLLOW:-} ]]; then
+  git apply "$here/follow.patch"
+  build follow
+  git apply -R "$here/follow.patch"
+fi
 pkg=apps/web/node_modules/@aksharp5/galley
 mkdir -p "$pkg/src"
-adapter() {
-  local source=$1
-  cp "$source/src/lines.css" "$pkg/src/"
-  cp -R "$source/dist" "$source/package.json" "$pkg/"
-  git apply "$source/bench/t3/galley.patch"
-  build "$2"
+copy_package() {
+  cp "$1/src/lines.css" "$pkg/src/"
+  cp -R "$1/dist" "$1/package.json" "$pkg/"
 }
 if [[ -n ${PRIOR:-} ]]; then
-  adapter "$PRIOR" prior
-  git apply -R "$PRIOR/bench/t3/galley.patch"
+  copy_package "$PRIOR"
+  patches=("$PRIOR"/bench/t3/{code,galley}.patch)
+  for patch in "$PRIOR"/bench/t3/{follow,highlight}.patch; do
+    if [[ -f $patch ]]; then patches+=("$patch"); fi
+  done
+  git apply "${patches[@]}"
+  build prior
+  if [[ -n ${FOLLOW:-} && ! -f $PRIOR/bench/t3/follow.patch ]]; then
+    git apply "$here/follow.patch"
+    build scroll
+    git apply -R "$here/follow.patch"
+  fi
+  git apply -R "${patches[@]}"
 fi
-adapter "$here/../.." galley
+git apply "$here"/{code,follow,highlight}.patch
+git apply "$here"/{keep,host}.patch
+build host
+git apply -R "$here"/{keep,host}.patch
+copy_package "$here/../.."
+git apply "$here/galley.patch"
+build galley
