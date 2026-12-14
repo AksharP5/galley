@@ -138,12 +138,14 @@ try {
   assert.deepEqual(indexed, { renders: 0, links: ["/guide", "/real"], selected: "items" });
 
   const citations = await page.evaluate(() => {
-    const lead = "[docs]: /guide\n\nRead **this** in [docs].\n\nSee";
+    const lead = "> [docs]: /guide\n\nRead **this** in [docs].\n\nSee";
     window.overrides(lead, true);
     const button = document.querySelector("p:has(a) button");
     button.focus();
-    const renders = window.overrides(lead + " [doc", true);
-    window.overrides(lead + " [docs].", true);
+    const renders =
+      window.overrides(lead + " [doc", true) +
+      window.overrides(lead + " [docs].", true) +
+      window.overrides(lead + " [docs].\n\nNext", true);
     const links = Array.from(document.querySelectorAll("a"), (a) => a.getAttribute("href"));
     return { renders, links, focused: button === document.activeElement };
   });
@@ -241,7 +243,14 @@ try {
     const list = table + "\n\n- [x] Complete\n- [ ] Check";
     const numbered = first + "\r\n\r\nSteps\r\n\r\n3. Read\r\n4. Edit";
     const note = "[^a]: A note.\n\n    More detail.\n\nRead this first.\n\nThen this.";
+    const sources =
+      '[old]: /old\r\n[doc-2]: </file>\r\n  "Title"\r\n[SS]: /sharp\r\n\r\nRead [old].\r\n\r\nSee';
+    const quote = '> [doc]: /quoted\n>   "Title"\n\nSee [doc].\n\nLater';
+    const cited = sources + " [DOC-2] and [ß].";
     const steps = [
+      sources, sources + " [DOC-2].", cited, cited + "\r\n\r\nMore [old].",
+      cited.replace("/file", "/new"), cited.replace("[SS]: /sharp\r\n", ""),
+      quote, quote + " [doc].",
       note, note + "\n\nSee [^a].", note,
       "Ready\n- check", "Ready\n- ",
       pasted, pasted.replace("2", "2:"), first,

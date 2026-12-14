@@ -1,7 +1,7 @@
 "use client";
 
 import type { Element, Root } from "hast";
-import type { Root as MarkdownRoot } from "mdast";
+import type { Nodes as MarkdownNodes, Root as MarkdownRoot } from "mdast";
 import { memo, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import type { Options } from "react-markdown";
@@ -15,10 +15,11 @@ export type GalleyProps = Omit<Options, "children"> & {
   streaming?: boolean | undefined;
 } & ({ content: string; children?: never } | { children?: Options["children"]; content?: never });
 
-function sectionTree(offset: number, lines: number) {
+function sectionTree(offset: number, lines: number, separate = false) {
   return () => (root: Root) => {
-    if (offset) shift(root, offset, lines);
+    if (offset || lines) shift(root, offset, lines);
     wrapRows(root);
+    if (separate && root.children.length) root.children.unshift({ type: "text", value: "\n" });
   };
 }
 
@@ -75,14 +76,95 @@ interface Section {
   linked?: Options;
 }
 
+interface Definition {
+  id: string;
+  source: string;
+  lines: number;
+}
+
+interface References {
+  definitions?: Definition[] | undefined;
+}
+
 interface Resolved {
+  references?: References | undefined;
   parts: Section[];
   footer?: Section | undefined;
 }
 
+// Keep remark's exact syntax, including escapes and titles. The start of
+// a nested definition excludes its list or quote marker, but continuation
+// lines can still contain those markers and need the original context.
+function readDefinitions(tree: MarkdownRoot, source: string) {
+  const labels: Definition[] = [];
+  function collect(nodes: MarkdownNodes[], nested = false) {
+    for (const node of nodes) {
+      if (node.type === "list" || node.type === "listItem" || node.type === "blockquote") {
+        if (!collect(node.children, true)) return false;
+      }
+      if (node.type !== "definition") continue;
+      const { start, end } = node.position!;
+      if (nested && start.line !== end.line) return false;
+      labels.push({
+        id: /^[\w.-]+$/.test(node.identifier) ? node.identifier : "",
+        source: section(source, start.offset!, end.offset!) + "\n",
+        lines: end.line - start.line + 1,
+      });
+    }
+    return true;
+  }
+  if (collect(tree.children) && labels.length) return labels;
+}
+
+function withDefinitions(part: Section, labels: Definition[], plugins: Plugins): Options {
+  // A simple ASCII label has to occur literally in an ASCII reference.
+  // Leave Unicode case folding and multiline labels to remark.
+  const ids = /[^\x00-\x7f]/.test(part.text)
+    ? undefined
+    : new Set(part.text.toLowerCase().match(/[\w.-]+/g));
+  let prefix = "";
+  let lines = 0;
+  for (const label of labels) {
+    if (label.id && ids && !ids.has(label.id)) continue;
+    prefix += label.source;
+    lines += label.lines;
+  }
+  if (prefix) {
+    prefix += "\n";
+    lines++;
+  }
+  return {
+    children: prefix + part.text,
+    remarkPlugins: plugins,
+    rehypePlugins: [sectionTree(part.offset - prefix.length, part.lines - lines, true)],
+  };
+}
+
 // A late definition can change earlier links. Parse the sections with brackets
 // together, then put their nodes back in the same mounted React subtrees.
-function resolveLinks(text: string, parts: Section[], plugins: Plugins): Resolved {
+function resolveLinks(
+  text: string,
+  parts: Section[],
+  plugins: Plugins,
+  history?: History,
+): Resolved {
+  // An ordinary reference cannot change an earlier link. New definitions
+  // and footnotes can change what came before, including the footer.
+  const references: References =
+    history?.references &&
+    !text.includes("]:", history.prefix.length) &&
+    !(plugins.length && text.includes("[^"))
+      ? history.references
+      : {};
+  if (history && references.definitions) {
+    for (let i = history.parts.length; i < parts.length; i++) {
+      const part = parts[i]!;
+      if (part.text.includes("[") && !literalCode(part.text, false)) {
+        part.linked = withDefinitions(part, references.definitions, plugins);
+      }
+    }
+    return { parts, references };
+  }
   // Retaining parts inside a plugin would keep every earlier parse alive.
   let source = "";
   let lines = 0;
@@ -106,8 +188,9 @@ function resolveLinks(text: string, parts: Section[], plugins: Plugins): Resolve
       this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
       return;
     }
-    // Shift positions before GFM moves footnote text to the end.
     return (tree: MarkdownRoot) => {
+      if (!footnotes) references.definitions ??= readDefinitions(tree, source);
+      // Shift positions before GFM moves footnote text to the end.
       let i = 0;
       for (const node of tree.children) {
         const start = node.position?.start.offset ?? 0;
@@ -152,6 +235,7 @@ function resolveLinks(text: string, parts: Section[], plugins: Plugins): Resolve
     };
   }
   return {
+    references,
     parts: parts.map((part, i) => (spans[i]!.linked ? { ...part, linked: options(i) } : part)),
     footer: footnotes
       ? { text: "", offset: 0, lines: 0, linked: options(spans.length) }
@@ -307,7 +391,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
         lines,
         ...(history.parts.slice(index).some((part) => part.linked)
           ? resolveLinks(kept, parts, plugins)
-          : { parts, footer: history.footer }),
+          : { parts, footer: history.footer, references: history.references }),
       };
     }
   }
@@ -326,9 +410,14 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   // Keep earlier parts mounted when a definition reaches across a cut.
   const linkedAcrossParts = prefix.length > 0 && reference >= 0 && reference <= prefix.length;
   // GFM creates one footer for the whole reply, including the live part.
-  const resolve =
-    linkedAcrossParts || (plugins.length > 0 && reference >= 0 && text.includes("[^"));
-  const through = reference < 0 ? -1 : prefix.length + lastBracket;
+  const footnotes = plugins.length > 0 && reference >= 0 && text.includes("[^");
+  const resolve = linkedAcrossParts || footnotes;
+  // Ordinary links only depend on definitions. A later footnote reference
+  // can also add a backlink to the shared footer.
+  const lastLabel = prefix.length + lastBracket;
+  const through = reference < 0 ? -1 : footnotes ? lastLabel : text.lastIndexOf("]:");
+  const visibleStart =
+    linkedAcrossParts || (reference >= 0 && through < lastLabel && prose.test(tail));
   let start = history.prefix.length;
   if (
     text.startsWith("\ufeff") ||
@@ -356,8 +445,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     const lineEnd = end < 0 ? text.length : text[end - 1] === "\r" ? end - 1 : end;
     const line = text.slice(start, lineEnd);
     if (line.includes("\r")) break;
-    // A definition can change an earlier link and can produce no visible
-    // output. Resume splitting after a visible block beyond the last link.
+    // A section with only definitions produces no visible output.
     if (reference >= 0 && start <= through && lineEnd >= reference) {
       definitions = true;
       content = false;
@@ -369,9 +457,8 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
         open = undefined;
       }
     } else if (!line) {
-      // Earlier sections already contribute visible content even when
-      // the last section contains only definitions.
-      if (linkedAcrossParts && start > through) content = true;
+      // Previous sections or the opening paragraph are already visible.
+      if (visibleStart && start > through) content = true;
       blank = true;
     } else {
       // A paragraph like "Read [docs]." is visible even when it contains
@@ -437,9 +524,9 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   return {
     prefix: settled,
     lines: last.lines,
-    ...(resolve || (reference >= 0 && first !== last)
-      ? resolveLinks(settled, parts, plugins)
-      : { parts, footer: history.footer }),
+    ...(reference >= 0
+      ? resolveLinks(settled, parts, plugins, history)
+      : { parts, footer: history.footer, references: history.references }),
   };
 }
 
@@ -522,7 +609,7 @@ function Streaming({
   const renderer = useRenderer(plugins, components);
   const offset = history.prefix.length;
   const parts = history.parts.concat({ text: section(text, offset), offset, lines: history.lines });
-  const body = next ? { parts, footer: history.footer } : resolveLinks(text, parts, plugins);
+  const body = next ? { parts, footer: history.footer } : resolveLinks(text, parts, plugins, history);
   return (
     <>
       <Sections blocks={body.parts} context={renderer} streaming />

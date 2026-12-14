@@ -29,7 +29,7 @@ async function stream({ name, baseline }) {
     text =
       "Copy this Markdown.\n\n````md\n" +
       "Example\n\n```ts\nconst line = collection.get(key);\n```\n".repeat(200);
-  else if (name === "citations")
+  else if (name === "citations" || name === "citing")
     text =
       Array.from({ length: 80 }, (_, i) => `[doc${i}]: /guide/${i}\n`).join("") +
       "\n" +
@@ -59,7 +59,7 @@ async function stream({ name, baseline }) {
   window.render(["Waiting"], true);
   await frame();
 
-  const gfm = ["gfm", "gfm-short", "table", "footnote", "indexed", "citations"].includes(name);
+  const gfm = ["gfm", "gfm-short", "table", "footnote", "indexed", "citations", "citing"].includes(name);
   function show(streaming) {
     const start = performance.now();
     if (gfm) window.gfm(text, baseline, streaming);
@@ -76,6 +76,7 @@ async function stream({ name, baseline }) {
     if (name === "code") text += "const key" + i + " = 4;\n";
     else if (name === "nested") text += "For step " + i + ", use `cache.get(key)`.\n";
     else if (name === "indexed") text += indexed;
+    else if (name === "citing") text += ` See [doc${i}].`;
     else if (name === "list") text += "\n" + item(319 + i);
     else if (name === "table") text += "\n" + row(189 + i);
     else if (name === "linked" && i === 1) text += ".\n\n[file]: /cache.ts\n\nMore";
@@ -121,6 +122,7 @@ export async function measureMarkdown(page) {
     "nested",
     "indexed",
     "citations",
+    "citing",
     "reference",
     "linked",
     "footnote",
