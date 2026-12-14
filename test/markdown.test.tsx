@@ -123,6 +123,8 @@ test("formatted paragraphs pass the same text and source ranges to custom render
   const intro = "See [docs](/docs).\n\nRésumé **deux mots**. \t\r\n\r\n";
   for (const line of [
     "Use `Map<A, B>` and *compare* 𝓐 with **B**.",
+    "[src/cache.ts](/src/cache.ts#L1) or [the guide](https://example.org/docs).",
+    "See ![diagram](/image.png) and [captions](/text).",
     "Read `a\tb` with *trailing spaces* \t",
     "Read ` padded code ` and ***nested*** markup.",
     "Keep a**b**c, ``a`b`` and **unfinished",
@@ -142,7 +144,12 @@ test("GFM paragraphs keep source ranges and recognize links as punctuation arriv
       </p>
     ),
   };
-  for (const line of ["Résumé partagé \t", "See WWW.example.org", "Mail a@b.test", "Read ~old~"]) {
+  for (const line of [
+    "Résumé partagé \t",
+    "See [WWW.example.org](/local) and WWW.example.org",
+    "Mail a@b.test",
+    "Read ~old~",
+  ]) {
     const text = "Earlier.\r\n\r\n" + line;
     expect(renderToStaticMarkup(<Gfm components={components}>{text}</Gfm>)).toBe(
       renderToStaticMarkup(

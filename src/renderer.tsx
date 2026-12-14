@@ -7,7 +7,7 @@ import Markdown from "react-markdown";
 import type { Options } from "react-markdown";
 import { CodeBlock, Paragraph } from "./elements.js";
 import { createGroups } from "./groups.js";
-import { documentParser } from "./prose.js";
+import { documentParser, gfmSyntax } from "./prose.js";
 import { createRowParser, RowContainer, shift, wrapRows } from "./rows.js";
 import type { Plugins } from "./rows.js";
 
@@ -299,12 +299,9 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
   }, [components, plugins]);
 }
 
-const gfmSyntax = /[~:@&|\\\[]|www\./i;
-
 const words = /^\p{L}[^\0\\`*_\[<&\r\n]*$/u;
 
 function parserFor(text: string, plugins: Plugins, components: Options["components"]) {
-  // Escapes and character references can introduce autolink punctuation.
   if (plugins.length && gfmSyntax.test(text)) return plugins;
   // A plain paragraph only exposes positions to a custom paragraph renderer.
   if (!components || (!components.p && words.test(text))) return plain;

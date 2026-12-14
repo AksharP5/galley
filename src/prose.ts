@@ -1,11 +1,16 @@
-import type { Emphasis, InlineCode, Paragraph, Root, Strong, TableCell, Text } from "mdast";
+import type { Emphasis, InlineCode, Link, Paragraph, Root, Strong, TableCell, Text } from "mdast";
 import { shift } from "./rows.js";
 import type { Plugins } from "./rows.js";
 
+// Escapes and character references can introduce autolink punctuation.
+export const gfmSyntax = /[~:@&|\\\[]|www\./i;
+
 // Single-line paragraphs can contain plain text, isolated *words* or
-// **phrases**, and single-backtick code. Sticky expressions must match at
+// **phrases**, single-backtick code and simple links. Each token must match at
 // the cursor. Any gap sends the entire section through the regular parser.
 const paragraph = /([^\r\n]+)(?:\r?\n\r?\n|$)/y;
+const simpleLink =
+  /\[([\p{L}\p{N}]+(?:[ ./-][\p{L}\p{N}]+)*)\]\(((?:https?:\/\/)?[\w./#?%+=~-]+)\)/uy;
 const tokens =
   /([^\0\\`*_\[<&\r\n]+)|`([^`\0\r\n]+)`(?!`)|(\*\*?)([\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*)\3(?=$|[ \t.,!?:;])/uy;
 
@@ -16,18 +21,42 @@ function range(line: number, offset: number, start: number, end: number) {
   };
 }
 
-function inline(text: string, line: number, offset: number, column: number, positions: boolean) {
+function inline(
+  text: string,
+  line: number,
+  offset: number,
+  column: number,
+  positions: boolean,
+  gfm = false,
+) {
   const children: Paragraph["children"] = [];
   let start = 0;
   while (start < text.length) {
+    if (text[start] === "[") {
+      simpleLink.lastIndex = start;
+      const link = simpleLink.exec(text);
+      if (!link || text[start - 1] === "!") return;
+      const label: Text = { type: "text", value: link[1]! };
+      const node: Link = { type: "link", title: null, url: link[2]!, children: [label] };
+      if (positions) {
+        const left = column + start + 1;
+        label.position = range(line, offset, left, left + label.value.length);
+        node.position = range(line, offset, column + start, column + simpleLink.lastIndex);
+      }
+      children.push(node);
+      start = simpleLink.lastIndex;
+      continue;
+    }
     tokens.lastIndex = start;
     const token = tokens.exec(text);
     if (!token) return;
     const next = tokens.lastIndex;
     const [, plain, code, stars, value] = token;
     let node: Text | InlineCode | Strong | Emphasis;
-    if (plain) node = { type: "text", value: plain };
-    else if (code) {
+    if (plain) {
+      if (gfm && gfmSyntax.test(plain)) return;
+      node = { type: "text", value: plain };
+    } else if (code) {
       if (code.startsWith(" ") || code.endsWith(" ")) return;
       node = { type: "inlineCode", value: code };
     } else {
@@ -45,19 +74,19 @@ function inline(text: string, line: number, offset: number, column: number, posi
   return children;
 }
 
-function paragraphs(source: string, positions: boolean): Root | undefined {
+function paragraphs(source: string, positions: boolean, gfm: boolean): Root | undefined {
   const blocks: Paragraph[] = [];
   let offset = 0;
   let line = 1;
   while (offset < source.length) {
     paragraph.lastIndex = offset;
     const raw = paragraph.exec(source)?.[1];
-    if (!raw || !/^[\p{L}*]/u.test(raw)) return;
+    if (!raw || !/^[\p{L}*\[]/u.test(raw)) return;
     // Trailing spaces affect the paragraph position but not its text.
     let end = raw.length;
     while (raw[end - 1] === " " || raw[end - 1] === "\t") end--;
     const text = raw.slice(0, end);
-    const children = inline(text, line, offset, 0, positions);
+    const children = inline(text, line, offset, 0, positions, gfm);
     if (!children) return;
     const block: Paragraph = { type: "paragraph", children };
     if (positions) block.position = range(line, offset, 0, raw.length);
@@ -74,8 +103,8 @@ export function documentParser(positions: boolean, plugins: Plugins = []): Plugi
     function () {
       const parse = this.parser!;
       this.parser = (source, file) => {
-        if (!plugins.length) {
-          const prose = paragraphs(source, positions);
+        if (!plugins.length || source.includes("](")) {
+          const prose = paragraphs(source, positions, plugins.length > 0);
           if (prose) return prose;
         }
         const read = (text: string) => parse(text, file) as Root;

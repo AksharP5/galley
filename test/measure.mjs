@@ -48,6 +48,8 @@ async function stream({ name, baseline }) {
       "Files\n\n| File | Status | Lines |\n| --- | --- | ---: |\n" +
       Array.from({ length: 190 }, (_, i) => row(i)).join("\n");
   else if (name === "single") text = "Check whether the item is stored. ".repeat(400);
+  else if (name === "dense")
+    text = "A *mixed* line with `some code` and a [file](/path). ".repeat(150);
   else
     text =
       (name === "linked" ? prefixes.reference : (prefixes[name] ?? "")) +
@@ -61,7 +63,8 @@ async function stream({ name, baseline }) {
   window.render(["Waiting"], true);
   await frame();
 
-  const gfm = ["gfm", "gfm-short", "table", "footnote", "indexed", "citations", "citing"].includes(name);
+  const gfm = ["gfm", "gfm-short", "table", "footnote", "indexed", "citations", "citing", "dense"]
+    .includes(name);
   function show(streaming) {
     const start = performance.now();
     if (gfm) window.gfm(text, baseline, streaming);
@@ -113,6 +116,7 @@ export async function measureMarkdown(page) {
     "gfm-short",
     "short",
     "single",
+    "dense",
     "prose",
     "windows",
     "mixed",
