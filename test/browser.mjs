@@ -203,7 +203,9 @@ try {
     const table = row + "\nY\\|Z | `new`";
     const list = table + "\n\n- [x] Complete\n- [ ] Check";
     const numbered = first + "\r\n\r\nSteps\r\n\r\n3. Read\r\n4. Edit";
+    const note = "[^a]: A note.\n\n    More detail.\n\nRead this first.\n\nThen this.";
     const steps = [
+      note, note + "\n\nSee [^a].", note,
       "Ready\n- check", "Ready\n- ",
       pasted, pasted.replace("2", "2:"), first,
       row, table, table + " value", table.replace("---:", ":---"),
@@ -226,6 +228,27 @@ try {
     return document.activeElement.textContent;
   });
   assert.equal(gfm, "reading");
+
+  const footnote = await page.evaluate(() => {
+    const start = "Read [^a].\r\n\r\nCheck the cache.\r\n\r\n[^a]: First source.";
+    const next = start + "\r\n\r\nSave the changes.";
+    const end = next + "\r\n\r\nSee [^a] again.";
+    window.gfm(end, true);
+    const expected = document.querySelector("main").innerHTML;
+    window.gfm(start);
+    const link = document.querySelector("a[data-footnote-backref]");
+    link.focus();
+    const text = document.querySelector("section p").firstChild;
+    getSelection().setBaseAndExtent(text, 0, text, 5);
+    window.gfm(next);
+    window.gfm(end, false, false);
+    return {
+      same: expected === document.querySelector("main").innerHTML,
+      selected: getSelection().toString(),
+      focused: link === document.activeElement,
+    };
+  });
+  assert.deepEqual(footnote, { same: true, selected: "First", focused: true });
 
   const selectedRow = await page.evaluate(() => {
     const source = "Files\n\nPath | Status\n--- | ---\nindex.ts | done\nview.ts | **check**";

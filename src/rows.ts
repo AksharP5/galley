@@ -1,5 +1,5 @@
 import type { Element, Nodes, Root } from "hast";
-import type { Root as MarkdownRoot } from "mdast";
+import type { Nodes as MarkdownNodes, Root as MarkdownRoot } from "mdast";
 import { cloneElement, isValidElement } from "react";
 import type { PropsWithChildren, ReactElement, ReactNode } from "react";
 import type { ExtraProps, Options } from "react-markdown";
@@ -7,7 +7,7 @@ import type { ExtraProps, Options } from "react-markdown";
 export type Plugins = NonNullable<Options["remarkPlugins"]>;
 
 // Custom renderers read node.position in coordinates of the entire reply.
-export function shift(node: Nodes, offset: number, lines: number) {
+export function shift(node: Nodes | MarkdownNodes, offset: number, lines: number) {
   if (node.position) {
     for (const point of [node.position.start, node.position.end]) {
       point.line += lines;

@@ -93,50 +93,88 @@ interface Section {
   linked?: Options;
 }
 
-// A late definition may turn earlier text into a link. Resolve the document
-// once and put its top-level nodes back in the same mounted React subtrees.
-function resolveLinks(text: string, parts: Section[], plugins: Plugins): Section[] {
-  // A plugin that closes over parts would retain every earlier parse through
-  // the linked options. Keep just the boundaries and which sections can change.
-  const spans = parts.map((part, index, sections) => ({
-    start: part.offset,
-    linked: index === sections.length - 1 || part.linked !== undefined || part.text.includes("["),
-  }));
+interface Resolved {
+  parts: Section[];
+  footer?: Section | undefined;
+}
+
+// A late definition can change earlier links. Parse the sections with brackets
+// together, then put their nodes back in the same mounted React subtrees.
+function resolveLinks(text: string, parts: Section[], plugins: Plugins): Resolved {
+  // Retaining parts inside a plugin would keep every earlier parse alive.
+  let source = "";
+  let lines = 0;
+  const spans = parts.map((part, index, sections) => {
+    const next = sections[index + 1];
+    const linked = part.text.includes("[");
+    const start = source.length;
+    const span = { start, offset: part.offset, skipped: part.offset - start, lines, linked };
+    if (linked) source += text.slice(part.offset, next?.offset);
+    else if (next) {
+      // A blank line keeps a skipped paragraph from joining its neighbors.
+      source += "\n";
+      lines += next.lines - part.lines - 1;
+    }
+    return span;
+  });
+  const footnotes = plugins.length > 0 && source.includes("[^");
   let blocks: Root["children"][] | undefined;
   const reuse: Plugins[number] = function () {
-    if (blocks) this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
+    if (blocks) {
+      this.parser = (): MarkdownRoot => ({ type: "root", children: [] });
+      return;
+    }
+    // Shift positions before GFM moves footnote text to the end.
+    return (tree: MarkdownRoot) => {
+      let i = 0;
+      for (const node of tree.children) {
+        const start = node.position?.start.offset ?? 0;
+        while (start >= (spans[i + 1]?.start ?? Infinity)) i++;
+        const span = spans[i]!;
+        if (span.skipped) shift(node, span.skipped, span.lines);
+      }
+    };
   };
   function split(children: Root["children"]) {
     // Unpositioned newlines belong to the following section. GFM puts
     // its unpositioned footnote footer at the very end of the document.
     const groups: Root["children"][] = [];
     let start = children.length;
+    if (footnotes) {
+      while (start && !children[start - 1]!.position) start--;
+      groups[spans.length] = children.slice(start);
+    }
     for (let i = spans.length - 1; i >= 0; i--) {
       const end = start;
       const span = spans[i]!;
-      while (start && (children[start - 1]!.position?.start.offset ?? Infinity) >= span.start)
+      while (start && (children[start - 1]!.position?.start.offset ?? Infinity) >= span.offset)
         start--;
-      if (span.linked) groups[i] = children.slice(start, end);
+      if (!span.linked) continue;
+      const nodes = children.slice(start, end);
+      if (!start && end && span.skipped) nodes.unshift({ type: "text", value: "\n" });
+      groups[i] = nodes;
     }
     return groups;
   }
-  return parts.map((part, index) => {
-    if (!spans[index]!.linked) return part;
+  function options(index: number): Options {
     return {
-      ...part,
-      linked: {
-        children: text,
-        remarkPlugins: [...plugins, reuse],
-        rehypePlugins: [
-          () => (root: Root) => {
-            blocks ??= split(root.children);
-            root.children = blocks[index]!.slice();
-            wrapRows(root);
-          },
-        ],
-      },
+      children: source,
+      remarkPlugins: [...plugins, reuse],
+      rehypePlugins: [
+        () => (root: Root) => {
+          blocks ??= split(root.children);
+          root.children = blocks[index]!.slice();
+          wrapRows(root);
+        },
+      ],
     };
-  });
+  }
+  return {
+    parts: parts.map((part, i) => (spans[i]!.linked ? { ...part, linked: options(i) } : part)),
+    footer: footnotes
+      ? { text: "", offset: 0, lines: 0, linked: options(spans.length) }
+      : undefined,
+  };
 }
 
 function useRenderer(plugins: Plugins, components: Options["components"]) {
@@ -239,10 +277,9 @@ function section(text: string, start: number, end = text.length) {
   return value.length * 2 < text.length ? (" " + value).slice(1) : value;
 }
 
-interface History {
+interface History extends Resolved {
   prefix: string;
   lines: number;
-  parts: Section[];
 }
 
 const empty: History = { prefix: "", lines: 0, parts: [] };
@@ -271,9 +308,9 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       return {
         prefix: kept,
         lines,
-        parts: history.parts.slice(index).some((part) => part.linked)
+        ...(history.parts.slice(index).some((part) => part.linked)
           ? resolveLinks(kept, parts, plugins)
-          : parts,
+          : { parts, footer: history.footer }),
       };
     }
   }
@@ -282,10 +319,11 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     (tail.includes("[") || tail.includes("]:")) && text.includes("]:") && definitionStart.test(text)
       ? text.indexOf("[")
       : -1;
-  // GFM numbers footnotes across the reply and generates a single footer.
-  if (plugins.length && reference >= 0 && text.includes("[^")) return prefix ? null : history;
   // Keep earlier parts mounted when a definition reaches across a cut.
   const linkedAcrossParts = prefix.length > 0 && reference >= 0 && reference <= prefix.length;
+  // GFM creates one footer for the whole reply, including the live part.
+  const resolve =
+    linkedAcrossParts || (plugins.length > 0 && reference >= 0 && text.includes("[^"));
   const through = reference < 0 ? -1 : Math.max(text.lastIndexOf("["), text.lastIndexOf("]:"));
   let start = history.prefix.length;
   if (
@@ -295,7 +333,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       text.indexOf("\n```", start) < 0 &&
       text.indexOf("\n~~~", start) < 0)
   )
-    return linkedAcrossParts ? null : history;
+    return resolve ? null : history;
   // On a large first render, keep the paragraphs after the last possible
   // reference separate. A late definition can then leave them mounted.
   const marker = prefix ? -1 : text.lastIndexOf("[");
@@ -322,14 +360,14 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       const close = closer.exec(line)?.[1];
       if (close && close.startsWith(open)) open = undefined;
     } else if (!line) {
-      if (start > through) {
-        definitions = false;
-        // The earlier sections already contribute visible content, even
-        // if the last section consists entirely of definitions.
-        if (linkedAcrossParts) content = true;
-      }
-      blank = content;
+      // Earlier sections already contribute visible content even when
+      // the last section contains only definitions.
+      if (linkedAcrossParts && start > through) content = true;
+      blank = true;
     } else {
+      // An indented paragraph after a blank line can still be part of an
+      // invisible footnote definition. Wait for a top-level block.
+      if (definitions && blank && start > through && !/^[ \t]/.test(line)) definitions = false;
       // A top-level fence can also interrupt a paragraph without a blank line.
       open = fence.exec(line)?.[1];
       if (content && (open || (blank && !continuation.test(line)))) {
@@ -345,7 +383,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     start = end + 1;
     lines++;
   }
-  if (!last) return linkedAcrossParts ? null : history;
+  if (!last) return resolve ? null : history;
   // Parse existing history in one pass rather than mounting a component per paragraph.
   const offset = history.prefix.length;
   const first = afterReference ?? last;
@@ -366,7 +404,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   return {
     prefix: settled,
     lines: last.lines,
-    parts: linkedAcrossParts ? resolveLinks(settled, parts, plugins) : parts,
+    ...(resolve ? resolveLinks(settled, parts, plugins) : { parts, footer: history.footer }),
   };
 }
 
@@ -435,11 +473,11 @@ function Streaming({
   const renderer = useRenderer(plugins, components);
   const offset = history.prefix.length;
   const parts = history.parts.concat({ text: section(text, offset), offset, lines: history.lines });
+  const body = next ? { parts, footer: history.footer } : resolveLinks(text, parts, plugins);
   return (
-    <Sections
-      blocks={next ? parts : resolveLinks(text, parts, plugins)}
-      context={renderer}
-      streaming
-    />
+    <>
+      <Sections blocks={body.parts} context={renderer} streaming />
+      {body.footer && <Part {...body.footer} renderer={renderer} />}
+    </>
   );
 }

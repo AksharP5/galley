@@ -14,6 +14,7 @@ async function stream({ name, baseline }) {
   const row = (i) => `| src/cache${i}.ts | **Changed** | ${i} |`;
   const prefixes = {
     reference: "See [source][file].\n\n",
+    footnote: "See the cache guide.[^a]\n\n[^a]: Read the API docs.\n\n",
     generic: "Use `Map<string, T>` for cached data.\n\n",
     mapped: "```ts\ntype Keys<T> = { [K in keyof T]: T[K] };\n```\n\n",
     gfm: "See www.example.org.\n\n- [x] Read\n- [ ] Edit\n\nFile | Status\n--- | ---\ncache.ts | ~~old~~ new\n\n",
@@ -45,7 +46,7 @@ async function stream({ name, baseline }) {
 
   function show(streaming) {
     const start = performance.now();
-    if (name === "gfm" || name === "gfm-short" || name === "table")
+    if (name === "gfm" || name === "gfm-short" || name === "table" || name === "footnote")
       window.gfm(text, baseline, streaming);
     else window.markdown(text, streaming, baseline, saved);
     window.scrollTo(0, document.body.scrollHeight);
@@ -61,6 +62,7 @@ async function stream({ name, baseline }) {
     else if (name === "list") text += "\n" + item(319 + i);
     else if (name === "table") text += "\n" + row(189 + i);
     else if (name === "linked" && i === 1) text += ".\n\n[file]: /cache.ts\n\nMore";
+    else if (name === "footnote" && i === 1) text += " the cache guide.[^a] Steps";
     else if (name === "growing") text += "\n\n" + history(10) + "Verified " + i;
     else text += " " + i;
     updates.push(show(true));
@@ -98,6 +100,7 @@ export async function measureMarkdown(page) {
     "code",
     "reference",
     "linked",
+    "footnote",
     "thread",
   ]) {
     let expected;
