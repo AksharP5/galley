@@ -1,20 +1,21 @@
-diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/ChatMarkdown.tsx
---- a/apps/web/src/components/ChatMarkdown.tsx
-+++ b/apps/web/src/components/ChatMarkdown.tsx
-@@ -82,5 +82,4 @@
+diff --git i/apps/web/src/components/ChatMarkdown.tsx w/apps/web/src/components/ChatMarkdown.tsx
+index 6b69c1a7..43e33189 100644
+--- i/apps/web/src/components/ChatMarkdown.tsx
++++ w/apps/web/src/components/ChatMarkdown.tsx
+@@ -81,5 +81,4 @@ import * as Schema from "effect/Schema";
  import { AsyncResult, Atom } from "effect/reactivity";
  import React, {
 -  Suspense,
    type ComponentProps,
    type ClipboardEvent as ReactClipboardEvent,
-@@ -219,5 +218,5 @@
+@@ -217,5 +216,5 @@ import { resolveLinkTarget } from "../browser/browserLinkTarget";
  import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
  import { IssueLinkPreview, IssueLinkPreviewFallback } from "./issue/IssueLinkPreview";
 -import { MarkdownCodeBlock, SuspenseShikiCodeBlock } from "./chat/MarkdownCodeBlock";
 +import { MarkdownCodeBlock, ShikiCodeBlock } from "./chat/MarkdownCodeBlock";
  import { createMarkdownRenderer } from "./chat/markdownRenderer";
  import type { MarkdownExtensions, WordsHastOptions } from "../markdown/wordsHast";
-@@ -2060,18 +2059,11 @@
+@@ -2047,18 +2046,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
          fallback={<pre {...props}>{children}</pre>}
        >
 -        <Suspense
@@ -35,14 +36,15 @@ diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/
 +          className={codeBlock.className}
 +          code={codeBlock.code}
 +          themeName={diffThemeName}
-+          isStreaming={isStreaming}
-+          fallback={<pre {...props} className="invisible" aria-hidden>{children}</pre>}
++          isStreaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)}
++          fallback={<pre {...props}>{children}</pre>}
 +        />
        </RenderErrorBoundary>
      );
-diff --git a/apps/web/src/components/chat/MarkdownCodeBlock.tsx b/apps/web/src/components/chat/MarkdownCodeBlock.tsx
---- a/apps/web/src/components/chat/MarkdownCodeBlock.tsx
-+++ b/apps/web/src/components/chat/MarkdownCodeBlock.tsx
+diff --git i/apps/web/src/components/chat/MarkdownCodeBlock.tsx w/apps/web/src/components/chat/MarkdownCodeBlock.tsx
+index 032d7153..06c6ae82 100644
+--- i/apps/web/src/components/chat/MarkdownCodeBlock.tsx
++++ w/apps/web/src/components/chat/MarkdownCodeBlock.tsx
 @@ -1,6 +1,10 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import * as Cause from "effect/Cause";
@@ -55,7 +57,7 @@ diff --git a/apps/web/src/components/chat/MarkdownCodeBlock.tsx b/apps/web/src/c
 +import React, { useEffect, useMemo, useState, type ReactNode } from "react";
 
  import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-@@ -271,5 +275,6 @@
+@@ -271,5 +275,6 @@ export function MarkdownCodeBlock({
  }
 
 -interface SuspenseShikiCodeBlockProps {
@@ -63,7 +65,7 @@ diff --git a/apps/web/src/components/chat/MarkdownCodeBlock.tsx b/apps/web/src/c
 +  fallback: ReactNode;
    className: string | undefined;
    code: string;
-@@ -278,10 +283,11 @@
+@@ -278,10 +283,11 @@ interface SuspenseShikiCodeBlockProps {
  }
 
 -export function SuspenseShikiCodeBlock({
@@ -77,19 +79,19 @@ diff --git a/apps/web/src/components/chat/MarkdownCodeBlock.tsx b/apps/web/src/c
 +}: ShikiCodeBlockProps) {
    const [hasStreamed, setHasStreamed] = useState(isStreaming);
    if (isStreaming && !hasStreamed) setHasStreamed(true);
-@@ -304,4 +310,5 @@
+@@ -304,4 +310,5 @@ export function SuspenseShikiCodeBlock({
    return (
      <UncachedShikiCodeBlock
 +      fallback={fallback}
        code={code}
        language={language}
-@@ -315,4 +322,5 @@
+@@ -315,4 +322,5 @@ export function SuspenseShikiCodeBlock({
 
  interface UncachedShikiCodeBlockProps {
 +  fallback: ReactNode;
    code: string;
    language: string;
-@@ -323,5 +331,24 @@
+@@ -323,5 +331,39 @@ interface UncachedShikiCodeBlockProps {
  }
 
 -function UncachedShikiCodeBlock({
@@ -105,17 +107,32 @@ diff --git a/apps/web/src/components/chat/MarkdownCodeBlock.tsx b/apps/web/src/c
 +function UncachedShikiCodeBlock({ fallback, ...props }: UncachedShikiCodeBlockProps) {
 +  const loader = useMemo(() => getSyntaxHighlighterPromise(props.language), [props.language]);
 +  const result = useAtomValue(languageAtom(loader));
++  // Let React yield between tokenizing a cold fence and laying out all its spans.
++  const deferred = React.useDeferredValue(result);
++  const [selected, setSelected] = useState(false);
 +  if (AsyncResult.isFailure(result)) throw Cause.squash(result.cause);
-+  return AsyncResult.isSuccess(result)
-+    ? <HighlightedBlock {...props} highlighter={result.value} />
-+    : fallback;
++  if (result === deferred && !selected && AsyncResult.isSuccess(result)) {
++    return <HighlightedBlock {...props} highlighter={result.value} />;
++  }
++  // Replacing plain text under a live selection would clear the browser range.
++  function watchSelection(node: HTMLDivElement | null) {
++    if (!node) return;
++    const doc = node.ownerDocument;
++    const update = () => {
++      const selection = doc.getSelection();
++      setSelected(!!selection && !selection.isCollapsed && selection.containsNode(node, true));
++    };
++    doc.addEventListener("selectionchange", update);
++    return () => doc.removeEventListener("selectionchange", update);
++  }
++  return <div ref={watchSelection}>{fallback}</div>;
 +}
 +
 +function HighlightedBlock({
 +  highlighter,
    code,
    language,
-@@ -330,6 +357,5 @@
+@@ -330,6 +372,5 @@ function UncachedShikiCodeBlock({
    isStreaming,
    preserveLines,
 -}: UncachedShikiCodeBlockProps) {

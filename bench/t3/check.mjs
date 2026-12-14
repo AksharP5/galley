@@ -374,8 +374,40 @@ async function finishWhileScrolling(browser, follow) {
   await page.close();
 }
 
+async function selectWhileLoading(browser) {
+  const { page, errors } = await open(browser, "galley", 0);
+  const grammar = Promise.withResolvers();
+  await page.route("**/*.js", async (route) => {
+    await grammar.promise;
+    await route.fallback();
+  });
+  const live = page.locator(".chat-markdown[data-streaming]");
+  await page.evaluate(() => window.push("```python\nprint(42)\n```\n\n```python\nprint(43)\n```"));
+  const first = live.locator("pre code").first();
+  await first.waitFor({ timeout: 4000 });
+  assert.equal(await first.innerText(), "print(42)\n");
+  const selected = await first.evaluate((code) => {
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    return window.getSelection().toString();
+  });
+  assert.equal(selected.trimEnd(), "print(42)");
+  await settle(page);
+  grammar.resolve();
+  const highlighted = live.locator(".chat-markdown-shiki code");
+  await highlighted.filter({ hasText: "print(43)" }).waitFor({ timeout: 4000 });
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), selected);
+  await page.evaluate(() => window.getSelection().removeAllRanges());
+  await highlighted.filter({ hasText: "print(42)" }).waitFor({ timeout: 4000 });
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 const browser = await launch();
 try {
+  await selectWhileLoading(browser);
   await finishWhileScrolling(browser, true);
   await finishWhileScrolling(browser, false);
   const baseline = await prose(browser, "control");

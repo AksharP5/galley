@@ -2,21 +2,30 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
+if [[ ${1:-} == --app ]]; then
+  revision=6829b65dc283ab4ff9ae8b6c9408a07840d0b5f8
+fi
 : "${T3:?Set T3 to a new empty directory}"
 cd "$T3"
 [[ -z $(ls -A) ]] || { echo "Use an empty directory for the temporary clone" >&2; exit 1; }
 git init -q
 git fetch -q --depth 1 https://github.com/pingdotgg/t3code.git "$revision"
 git checkout -q --detach FETCH_HEAD
-pnpm --filter @t3tools/web... install --frozen-lockfile --ignore-scripts
-cp "$here/fixture.tsx" apps/web/src/
-cp "$here/fixture.html" apps/web/
-git apply "$here/fixture.patch"
+if [[ ${1:-} == --app ]]; then
+  pnpm --filter @t3tools/web... --filter t3... --filter @t3tools/scripts... install --frozen-lockfile
+  # Private test builds cannot generate a release notice for unlicensed Galley.
+  sed -i 's/^      builtDev$/      true/' apps/web/vite.config.ts
+else
+  pnpm --filter @t3tools/web... install --frozen-lockfile --ignore-scripts
+  cp "$here/fixture.tsx" apps/web/src/
+  cp "$here/fixture.html" apps/web/
+  git apply "$here/fixture.patch"
+fi
 export T3CODE_WEB_SOURCEMAP=0
 build() {
   (cd apps/web && node_modules/.bin/vp build --outDir "dist/$1")
 }
-build control
+if [[ ${1:-} == --app ]]; then build stock; else build control; fi
 if [[ -n ${FOLLOW:-} ]]; then
   git apply "$here/follow.patch"
   build follow
@@ -50,3 +59,7 @@ git apply -R "$here"/{keep,host}.patch
 copy_package "$here/../.."
 git apply "$here/galley.patch"
 build galley
+if [[ ${1:-} == --app ]]; then
+  mv apps/web/dist .galley-builds
+  ln -s ../../.galley-builds/galley apps/web/dist
+fi
