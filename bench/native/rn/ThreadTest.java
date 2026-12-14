@@ -8,16 +8,22 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 @RunWith(AndroidJUnit4.class)
 public class ThreadTest {
     private static void collect(View view, StringBuilder text) {
         if (!view.isShown() || view.getAlpha() == 0) return;
-        if (view instanceof TextView && view.getGlobalVisibleRect(new Rect())) {
-            text.append(((TextView) view).getText()).append(' ');
+        if (view.getGlobalVisibleRect(new Rect())) {
+            if (view instanceof TextView) text.append(((TextView) view).getText()).append(' ');
+            if (view.isClickable() && view.getContentDescription() != null) {
+                text.append(view.getContentDescription()).append(' ');
+            }
         }
-        if (view instanceof ViewGroup group) {
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), text);
         }
     }
@@ -25,13 +31,20 @@ public class ThreadTest {
     @Test public void streamingReply() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             boolean started = false;
+            boolean streamed = false;
+            int settled = 0;
             StringBuilder text = new StringBuilder();
             for (int i = 0; i < 600; i++) {
                 text.setLength(0);
                 app.onActivity(activity -> collect(activity.getWindow().getDecorView(), text));
                 if (text.indexOf("Calculating") >= 0) started = true;
-                if (text.indexOf("Sixty seconds") >= 0 && text.indexOf("seconds = 60") >= 0) {
-                    assertTrue("Missing partial reply", started);
+                boolean paragraph = text.indexOf("Sixty seconds") >= 0;
+                boolean code = text.indexOf("seconds = 60") >= 0;
+                if (paragraph && !code) streamed = true;
+                settled = paragraph && code ? settled + 1 : 0;
+                if (settled == 5) {
+                    assertTrue("Missing partial reply", started && streamed);
+                    assertTrue("Missing code wrap action", text.indexOf("Wrap lines") >= 0);
                     assertEquals(-1, text.indexOf("Calculating"));
                     return;
                 }

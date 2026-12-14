@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+[[ ${1:-} == ios || ${1:-} == android ]] || { echo "Usage: $0 ios|android" >&2; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
 revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
 work=$(mktemp -d)
@@ -30,7 +31,9 @@ if [[ $1 == ios ]]; then
   cp "$here/ThreadTests.swift" .
   ruby "$here/tests.rb"
   xcodebuild test -workspace T3Code.xcworkspace -scheme GalleyNative -configuration Release \
-    -destination 'platform=iOS Simulator,name=iPhone 17' -quiet ONLY_ACTIVE_ARCH=YES
+    -destination 'platform=iOS Simulator,name=iPhone 17' -quiet ONLY_ACTIVE_ARCH=YES \
+    -resultBundlePath "$work/Thread.xcresult"
+  xcrun xcresulttool get test-results summary --path "$work/Thread.xcresult"
 else
   cd android
   export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
@@ -49,6 +52,8 @@ dependencies {
 GRADLE
   ./gradlew app:assembleRelease app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64 \
     --max-workers=2 --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -x lint
-  mkdir -p "$RUNNER_TEMP/apks"
-  cp app/build/outputs/apk/{release,androidTest/release}/*.apk "$RUNNER_TEMP/apks/"
+  out=${RUNNER_TEMP:-$work}/apks
+  mkdir -p "$out"
+  cp app/build/outputs/apk/{release,androidTest/release}/*.apk "$out/"
+  echo "Android APKs in $out"
 fi
