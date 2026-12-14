@@ -3,6 +3,8 @@ package com.t3tools.nitrotrial;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.util.Log;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
@@ -26,8 +28,19 @@ public class ReplyTest {
     }
   }
 
+  private static boolean exposes(AccessibilityNodeInfo node, String value) {
+    if (node == null) return false;
+    if (node.isVisibleToUser() && (String.valueOf(node.getText()).contains(value) ||
+        String.valueOf(node.getContentDescription()).contains(value))) return true;
+    for (int i = 0; i < node.getChildCount(); i++) {
+      if (exposes(node.getChild(i), value)) return true;
+    }
+    return false;
+  }
+
   @Test public void streamingReply() {
     try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+      android.app.UiAutomation accessibility = InstrumentationRegistry.getInstrumentation().getUiAutomation();
       long deadline = SystemClock.elapsedRealtime() + 45000;
       boolean initial = false;
       boolean partial = false;
@@ -48,6 +61,16 @@ public class ReplyTest {
         settled = complete ? settled + 1 : 0;
         if (settled == 5) {
           assertTrue("Missing draft or stream: initial=" + initial + ", partial=" + partial, initial && partial);
+          AccessibilityNodeInfo window = accessibility.getRootInActiveWindow();
+          boolean prose = exposes(window, "Sixty seconds");
+          boolean copy = exposes(window, "Copy");
+          boolean code = exposes(window, "const seconds = 60;");
+          Log.i("Galley", "Accessible prose=" + prose + " copy=" + copy + " code=" + code);
+          String expected = InstrumentationRegistry.getArguments().getString("expectCode");
+          if (expected != null) {
+            assertTrue("Missing accessibility controls", prose && copy);
+            assertTrue("Code exposure differs", code == Boolean.parseBoolean(expected));
+          }
           Samples.measure(() -> {
             text.setLength(0);
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> collect(root.get(), text));

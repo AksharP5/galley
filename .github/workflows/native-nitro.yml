@@ -1,16 +1,24 @@
 name: Native Nitro
 on:
-  workflow_dispatch:
-    inputs:
-      platform:
-        type: choice
-        required: true
-        options: [android, ios]
+  push:
+    branches: [native-replay]
+    paths:
+      - '.github/workflows/native-nitro.yml'
+      - 'bench/native/nitro/**'
 permissions:
   contents: read
 jobs:
   thread:
-    runs-on: ${{ inputs.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+          - platform: android
+            variant: stock
+          - platform: android
+            variant: accessible
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -36,10 +44,16 @@ jobs:
         run: |
           git init -q "$RUNNER_TEMP/t3"
           cd "$RUNNER_TEMP/t3"
-          git fetch --depth 1 https://github.com/pingdotgg/t3code.git 3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
+          git fetch --depth 1 https://github.com/pingdotgg/t3code.git cbbafdc59cb278ec7524739c5f649c1ef6f4c0f8
           git checkout --detach FETCH_HEAD
           npm exec --yes --package=pnpm@12.26.0 -- pnpm --filter @t3tools/mobile-nitro... install --frozen-lockfile
           cd apps/mobile-nitro
+          if [[ "${{ matrix.variant }}" == accessible ]]; then
+            file=Modules/T3Markdown/android/src/main/java/com/margelo/nitro/app/t3markdown/MarkdownBlocks.kt
+            grep -q 'codeView.codeLayout = next.layout' "$file"
+            sed -i '/codeView.codeLayout = next.layout/a\    codeView.contentDescription = next.code' "$file"
+            git diff -- "$file"
+          fi
           node "$GITHUB_WORKSPACE/bench/native/nitro/prepare.mjs"
           npm exec --yes --package=pnpm@12.26.0 -- pnpm run prepare:native
       - name: Check streaming text in the iOS app
@@ -91,7 +105,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:
-          name: nitro-android-tests
+          name: nitro-android-${{ matrix.variant }}
           path: ${{ runner.temp }}/t3/apps/mobile-nitro/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 1

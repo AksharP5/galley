@@ -2,7 +2,7 @@
 set -euo pipefail
 [[ ${1:-} == ios || ${1:-} == android ]] || { echo "Usage: $0 ios|android" >&2; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
-revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
+revision=cbbafdc59cb278ec7524739c5f649c1ef6f4c0f8
 # Expo Widgets emits absolute imports. Metro resolves them against the physical checkout path.
 cd -P "$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/t3.XXXXXXXX")"
 work=$PWD
