@@ -22,6 +22,10 @@ const MemoMarkdown = memo(Markdown);
 const components: Components = {
   strong: ({ children }) => <button>{children}</button>,
 };
+const gfmComponents: Components = {
+  ...components,
+  li: ({ node, ...props }) => <li data-offset={node?.position?.start.offset} {...props} />,
+};
 const root = createRoot(document.querySelector("main")!);
 Object.assign(window, {
   markdown(
@@ -46,11 +50,15 @@ Object.assign(window, {
       root.render(history ? [...history.map((text, i) => reply(text, false, i)), active] : active);
     });
   },
-  gfm(text: string, baseline = false) {
+  gfm(text: string, baseline = false, streaming = true) {
     const Renderer = baseline ? Markdown : Gfm;
     flushSync(() =>
       root.render(
-        <Renderer components={components} remarkPlugins={[remarkGfm]}>
+        <Renderer
+          components={gfmComponents}
+          remarkPlugins={[remarkGfm]}
+          {...(baseline ? {} : { streaming })}
+        >
           {text}
         </Renderer>,
       ),

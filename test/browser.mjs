@@ -184,8 +184,15 @@ try {
   const gfm = await page.evaluate(() => {
     const first = "Read www.example.test.\n\nKeep **reading**.";
     const table = first + "\n\nA | B\n--- | ---\nX | ~~old~~";
-    const list = table + "\n\n- [x] Complete\n- [ ] Check[^a]";
-    const steps = [first, table, list, list + "\n\n[^a]: A note.\n\n    Continued."];
+    const list = table + "\n\n- [x] Complete\n- [ ] Check";
+    const numbered = first + "\r\n\r\nSteps\r\n\r\n3. Read\r\n4. Edit";
+    const steps = [
+      first, table, list, list + " **more**", list + "\n- [x] Done",
+      list + "\n  - Nested", list + "\n\n- Loose",
+      numbered, numbered + " it\r\n5. Done", numbered.replace("4.", "4)"),
+      first + "\n\n```md\n- First\n- Next\n```",
+      list + "[^a]", list + "[^a]\n\n[^a]: A note.\n\n    Continued.",
+    ];
     const render = (source, baseline) => {
       window.gfm(source, baseline);
       return document.querySelector("main").innerHTML;

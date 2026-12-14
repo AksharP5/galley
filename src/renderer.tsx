@@ -1,7 +1,7 @@
 "use client";
 
 import type { Nodes, Root } from "hast";
-import type { Root as MarkdownRoot } from "mdast";
+import type { Root as MarkdownRoot, List, Nodes as MarkdownNodes } from "mdast";
 import { cloneElement, isValidElement, memo, useMemo, useState } from "react";
 import type { ComponentProps } from "react";
 import Markdown from "react-markdown";
@@ -12,17 +12,18 @@ export type GalleyProps = Omit<Options, "children"> & {
 } & ({ content: string; children?: never } | { children?: Options["children"]; content?: never });
 
 // Custom renderers can read node.position. Keep coordinates relative to the full message.
-function positions(offset: number, lines: number) {
-  function shift(node: Nodes) {
-    if (node.position) {
-      for (const point of [node.position.start, node.position.end]) {
-        point.line += lines;
-        if (point.offset !== undefined) point.offset += offset;
-      }
+function shift(node: Nodes | MarkdownNodes, offset: number, lines: number) {
+  if (node.position) {
+    for (const point of [node.position.start, node.position.end]) {
+      point.line += lines;
+      if (point.offset !== undefined) point.offset += offset;
     }
-    if ("children" in node) node.children.forEach(shift);
   }
-  return () => (root: Root) => shift(root);
+  if ("children" in node) for (const child of node.children) shift(child, offset, lines);
+}
+
+function positions(offset: number, lines: number) {
+  return () => (root: Root) => shift(root, offset, lines);
 }
 
 // A flush-left fence has no indentation to strip. Parse its info string normally,
@@ -122,6 +123,7 @@ const paragraph: Options["remarkPlugins"] = [
 ];
 
 type Plugins = NonNullable<Options["remarkPlugins"]>;
+
 interface Rendering {
   components: Options["components"];
   plugins: Plugins;
@@ -157,6 +159,65 @@ function resolveLinks(text: string, history: History, plugins: Plugins) {
       ],
     }),
   );
+}
+
+// Reuse complete, single-line items before the one still growing. Keep the
+// next marker in the comparison since it can change the kind of list.
+const listMarker = /^(?:[-+*]|\d{1,9}[.)])[ \t]/m;
+function listParser(): Plugins[number] {
+  let saved:
+    | {
+        prefix: string;
+        offset: number;
+        lines: number;
+        before: MarkdownRoot["children"];
+        list: List;
+      }
+    | undefined;
+
+  return function () {
+    // This plugin runs after remark-parse and before conversion to HTML.
+    const parse = this.parser!;
+    this.parser = (text, file) => {
+      const head = saved && text.slice(0, saved.prefix.length) === saved.prefix ? saved : undefined;
+      const tree = parse(text.slice(head?.offset ?? 0), file) as MarkdownRoot;
+      const list = tree.children.at(-1);
+      if (
+        list?.type !== "list" ||
+        !list.position ||
+        list.spread ||
+        (head && tree.children.length !== 1) ||
+        list.children.some(
+          ({ position }) =>
+            position?.start.column !== 1 || position.start.line !== position.end.line,
+        )
+      ) {
+        saved = undefined;
+        return head ? parse(text, file) : tree;
+      }
+      if (head) {
+        shift(list, head.offset, head.lines);
+        list.position.start = head.list.position!.start;
+        list.start = head.list.start;
+        list.children = head.list.children.concat(list.children);
+        tree.children = head.before.concat(list);
+      }
+      const start = list.children.at(-1)?.position?.start;
+      if (start?.offset && list.children.length > 1 && start.offset !== head?.offset) {
+        const bullet = listMarker.exec(text.slice(start.offset));
+        if (bullet?.index === 0) {
+          saved = {
+            prefix: text.slice(0, start.offset + bullet[0].length),
+            offset: start.offset,
+            lines: start.line - 1,
+            before: tree.children.slice(0, -1),
+            list: { ...list, children: list.children.slice(0, -1) },
+          };
+        }
+      }
+      return tree;
+    };
+  };
 }
 
 const Part = memo(function Part({
@@ -385,13 +446,16 @@ function Streaming({ text, components, plugins }: Rendering & { text: string }) 
     [history, components, plugins, linked],
   );
   const offset = history.prefix.length;
+  const tail = section(text, offset);
+  const list = !linked && tail.includes("\n") && !tail.includes("]:") && listMarker.test(tail);
+  const active = useMemo(() => (list ? [...plugins, listParser()] : plugins), [list, plugins]);
   return [
     ...parts,
     <Part
       key={parts.length}
-      plugins={plugins}
+      plugins={active}
       linked={linked?.[parts.length]}
-      text={section(text, offset)}
+      text={tail}
       offset={offset}
       lines={history.lines}
       components={components}
