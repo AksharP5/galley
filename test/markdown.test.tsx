@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Children, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
@@ -119,4 +120,30 @@ test("GFM handles tables, autolinks, saved replies and custom pipelines", () => 
   expect(renderToStaticMarkup(<Gfm {...options}>{text}</Gfm>)).toBe(
     renderToStaticMarkup(<Markdown {...options}>{text}</Markdown>),
   );
+});
+
+test("host components recognize lists and tables nested inside a quote", () => {
+  const Table: Components["table"] = ({ children }) => <table>{children}</table>;
+  const components: Components = {
+    table: Table,
+    blockquote: ({ children }) => (
+      <blockquote>
+        {Children.map(children, (child) => {
+          if (!isValidElement(child)) return child;
+          if (child.type === Table) return <section>{child}</section>;
+          if (child.type === "ul") return <aside>{child}</aside>;
+          return child;
+        })}
+      </blockquote>
+    ),
+  };
+  const source = "> - First\n> - Next\n>\n> Path | Status\n> --- | ---\n> a.ts | done";
+  const expected = renderToStaticMarkup(
+    <Markdown components={components} remarkPlugins={[remarkGfm]}>
+      {source}
+    </Markdown>,
+  );
+  expect(expected).toContain("<section><table>");
+  expect(expected).toContain("<aside><ul>");
+  expect(renderToStaticMarkup(<Gfm components={components}>{source}</Gfm>)).toBe(expected);
 });

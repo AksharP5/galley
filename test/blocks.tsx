@@ -25,6 +25,11 @@ const components: Components = {
 const gfmComponents: Components = {
   ...components,
   li: ({ node, ...props }) => <li data-offset={node?.position?.start.offset} {...props} />,
+  tbody: ({ node, ...props }) => (
+    <tbody data-rows={node?.children.filter((child) => child.type === "element").length} {...props} />
+  ),
+  th: ({ node, ...props }) => <th data-offset={node?.position?.start.offset} {...props} />,
+  td: ({ node, ...props }) => <td data-offset={node?.position?.start.offset} {...props} />,
 };
 const root = createRoot(document.querySelector("main")!);
 Object.assign(window, {

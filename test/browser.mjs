@@ -186,11 +186,17 @@ try {
   // A footnote can refer back across several previously rendered sections.
   const gfm = await page.evaluate(() => {
     const first = "Read www.example.test.\n\nKeep **reading**.";
-    const table = first + "\n\nA | B\n--- | ---\nX | ~~old~~";
+    const pasted = "\ufeffA | B\n--- | ---\n1 | 2\n3 | 4";
+    const row = first + "\n\nA | B\n--- | ---:\nX | ~~old~~";
+    const table = row + "\nY\\|Z | `new`";
     const list = table + "\n\n- [x] Complete\n- [ ] Check";
     const numbered = first + "\r\n\r\nSteps\r\n\r\n3. Read\r\n4. Edit";
     const steps = [
-      first, table, list, list + " **more**", list + "\n- [x] Done",
+      "Ready\n- check", "Ready\n- ",
+      pasted, pasted.replace("2", "2:"), first,
+      row, table, table + " value", table.replace("---:", ":---"),
+      table + "\n[bad](javascript:alert) | Z", table + "\n[good](/new) | Z",
+      table + "\n## Heading", list, list + " **more**", list + "\n- [x] Done",
       list + "\n  - Nested", list + "\n\n- Loose",
       numbered, numbered + " it\r\n5. Done", numbered.replace("4.", "4)"),
       first + "\n\n```md\n- First\n- Next\n```",
@@ -203,11 +209,24 @@ try {
     const expected = steps.map((text) => render(text, true));
     for (const [i, text] of steps.entries()) {
       if (render(text, false) !== expected[i]) throw new Error("GFM mismatch: " + text);
-      if (i === 0) document.querySelector("button").focus();
+      if (text === first) document.querySelector("button").focus();
     }
     return document.activeElement.textContent;
   });
   assert.equal(gfm, "reading");
+
+  const selectedRow = await page.evaluate(() => {
+    const source = "Files\n\nPath | Status\n--- | ---\nindex.ts | done\nview.ts | **check**";
+    window.gfm(source);
+    const button = document.querySelector("td button");
+    button.focus();
+    const selection = getSelection();
+    selection.selectAllChildren(document.querySelector("td"));
+    window.gfm(source + " now\napp.ts | busy");
+    window.gfm(source + " now\napp.ts | done\n\nFinished.", false, false);
+    return [selection.toString(), button === document.activeElement];
+  });
+  assert.deepEqual(selectedRow, ["index.ts", true]);
 
   const fence = await page.evaluate(() => {
     const opening = "See [the diff](/diff).\r\n\r\n- Review\r\n- Apply\r\n\r\n```ts\r\n";
