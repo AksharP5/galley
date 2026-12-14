@@ -332,10 +332,19 @@ async function measure(app, build) {
         assert.match(await final.textContent(), /Verified entry 100\./);
       }
       assert.deepEqual(errors, []);
-      await wait(500);
+      // Align the longer idle window to the same point in replay, even when
+      // one build spends an extra second scrolling the final reply into view.
+      const longIdle = process.argv.includes("--idle");
+      if (longIdle) {
+        const remaining = sent.at(-1) + 3000 - Date.now();
+        assert.ok(remaining > 0, "Reply missed the start of the idle window");
+        await wait(remaining);
+      } else {
+        await wait(500);
+      }
       await cdp.send("HeapProfiler.collectGarbage");
       const idle = await metrics();
-      await wait(3000);
+      await wait(longIdle ? 15000 : 3000);
       const rest = await metrics();
       const quantile = (values) => values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
       const lag = result.tails.map(([index, time]) => time - sent[index]);
@@ -355,6 +364,8 @@ async function measure(app, build) {
           stalls: result.frames.filter((x) => x > 34).length,
           task: Math.round((after.TaskDuration - before.TaskDuration) * 1000),
           idle: Math.round((rest.TaskDuration - idle.TaskDuration) * 10000) / 10,
+          idleLayouts: rest.LayoutCount - idle.LayoutCount,
+          idleScript: Math.round((rest.ScriptDuration - idle.ScriptDuration) * 10000) / 10,
           heap: Math.round((idle.JSHeapUsedSize / 1048576) * 10) / 10,
         }),
       );

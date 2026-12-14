@@ -2,6 +2,8 @@
 
 Galley renders the changing part of an AI reply while the host keeps its own Markdown, code highlighting, tools and scrolling. It works with DOM or native React components. A separate frame scheduler works without React.
 
+[Run the full T3 Code demo](docs/app.md#try-the-app) or [compare the results](docs/app.md). In four alternating runs per build, a 980-line reply finished in 3.72 s on stock T3, 2.46 s with standalone T3 fixes and 2.44 s with Galley plus the shared fixes. Galley added the most value on long prose, using 21% less main-thread time than the standalone fixes. Short replies were about even. The browser did more work than stock in the three-second idle check.
+
 This is a private ESM package. The [T3 Code](docs/t3.md) and [OpenCode](docs/opencode.md) experiments compare real host components with their existing renderers. These integrations run in disposable checkouts. Keep OpenCode's existing renderer. Its client already batches events, and another queue made burst latency worse.
 
 The [mobile tests](docs/t3.md#mobile-webviews) exercise the package and T3’s production web timeline in iOS WKWebView and Android WebView. The [native app tests](docs/t3.md#native-clients) feed generated replies through Galley’s scheduler in T3’s Expo and Nitro clients. Both keep their native text renderers.
