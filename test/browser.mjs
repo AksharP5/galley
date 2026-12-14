@@ -94,6 +94,22 @@ try {
 
   if (process.argv.includes("--measure")) await measureMarkdown(page);
 
+  // The default import needs no status flag. Keep the selected word as a
+  // paragraph ends, the next block starts and a late definition arrives.
+  const paragraph = await page.evaluate(() => {
+    window.render(["Waiting"], false);
+    let text = "The code is ready.";
+    window.markdown(text);
+    const word = document.querySelector("p").firstChild;
+    getSelection().setBaseAndExtent(word, 4, word, 8);
+    for (const chunk of ["\r", "\n", "\r\n", "- Item", "\r\n\r\n[doc]: /file"]) {
+      text += chunk;
+      window.markdown(text);
+    }
+    return getSelection().toString();
+  });
+  assert.equal(paragraph, "code");
+
   const streamed = await page.evaluate(() => {
     const prefix = "Review **changes**.\n\nHere is the [file][link].";
     window.markdown("", true);
@@ -144,8 +160,8 @@ try {
   });
 
   const fence = await page.evaluate(() => {
-    const opening = "See [the diff](/diff).\n\n- Review\n- Apply\n\n```ts\n";
-    const first = "const value = cache.get(id);\n";
+    const opening = "See [the diff](/diff).\r\n\r\n- Review\r\n- Apply\r\n\r\n```ts\r\n";
+    const first = "const value = cache.get(id);\r\n";
     const source = first.repeat(260);
     const tail = "if (value < 3) return;\n";
     window.render(["Waiting"], false);
@@ -156,7 +172,9 @@ try {
     selection.setBaseAndExtent(code.firstChild, 6, code.firstChild, 11);
     window.markdown(opening + source, true);
     window.markdown(opening + source + tail, true);
-    window.markdown(opening + source + tail + "```\n", true);
+    for (const suffix of ["`", "``", "```\n"]) {
+      window.markdown(opening + source + tail + suffix, true);
+    }
     window.markdown(opening + source + tail + "```\n\nDone.", false);
     const selected = selection.toString();
     const retained = code === document.querySelector("code");

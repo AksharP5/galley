@@ -13,15 +13,22 @@ async function stream({ name, baseline }) {
     "See [the docs](/docs).\n\n- Read the file\n- Edit it\n\n```ts\nconst x = 1;\n```\n\n";
   const start = name === "reference" ? "See [source][file].\n\n" : name === "mixed" ? mixed : "";
   let text =
-    name === "code"
-      ? "Review the code.\n\n```ts\n" + "const line = collection.get(key);\n".repeat(1000)
-      : start + history(name === "short" ? 1 : name === "growing" ? 0 : 260) + "Checking";
+    name === "plain" || name === "thread"
+      ? "Checking the cache"
+      : name === "code"
+        ? "Review the code.\n\n```ts\n" + "const line = collection.get(key);\n".repeat(1000)
+        : start + history(name === "short" ? 1 : name === "growing" ? 0 : 260) + "Checking";
+  if (name === "windows") text = text.replaceAll("\n", "\r\n");
+  const saved =
+    name === "thread"
+      ? Array.from({ length: 40 }, (_, i) => "Result " + i + ". **Verified** the `cache` entry.")
+      : undefined;
   window.render(["Waiting"], true);
   await frame();
 
   function show(streaming) {
     const start = performance.now();
-    window.markdown(text, streaming, baseline);
+    window.markdown(text, streaming, baseline, saved);
     window.scrollTo(0, document.body.scrollHeight);
     return performance.now() - start;
   }
@@ -49,15 +56,26 @@ async function stream({ name, baseline }) {
 }
 
 export async function measureMarkdown(page) {
-  for (const name of ["short", "prose", "mixed", "growing", "code", "reference"]) {
+  for (const name of [
+    "plain",
+    "short",
+    "prose",
+    "windows",
+    "mixed",
+    "growing",
+    "code",
+    "reference",
+    "thread",
+  ]) {
     let expected;
+    const order = name === "thread" ? [true, "memo", false] : [true, false];
     for (let round = 0; round <= 4; round++) {
-      for (const baseline of round % 2 ? [true, false] : [false, true]) {
+      for (const baseline of round % 2 ? order : order.toReversed()) {
         const { html, ...times } = await page.evaluate(stream, { name, baseline });
         expected ??= html;
         assert.equal(html, expected);
         if (round) {
-          const build = baseline ? "react-markdown" : "galley";
+          const build = baseline === "memo" ? "memo" : baseline ? "react-markdown" : "galley";
           console.log(JSON.stringify({ name, build, round, ...times }));
         }
       }

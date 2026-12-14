@@ -57,7 +57,8 @@ test("fences keep literal text, highlighter input and original positions", () =>
   const body = "const less = a < b;\n\n".repeat(128) + "<img src=x>\n";
   for (const fence of ["```", "~~~"]) {
     for (const tail of ["", "\n", "   " + fence, fence + "\n", fence + "\n\nDone."]) {
-      const content = "Review **changes**.\n\n" + fence + "ts example\n" + body + tail;
+      const source = "Review **changes**.\n\n" + fence + "ts example\n" + body + tail;
+      const content = fence === "~~~" ? source.replaceAll("\n", "\r\n") : source;
       const expected = renderToStaticMarkup(<Markdown components={components}>{content}</Markdown>);
       expect(
         renderToStaticMarkup(<Galley streaming components={components} content={content} />),

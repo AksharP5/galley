@@ -1,6 +1,7 @@
+import { memo } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { Galley } from "@aksharp5/galley/markdown";
+import Galley from "@aksharp5/galley/markdown";
 import Markdown from "react-markdown";
 import type { Components } from "react-markdown";
 import { createBlockRenderer } from "@aksharp5/galley/react";
@@ -15,21 +16,33 @@ const Code = createBlockRenderer<string, undefined>(
   (text) => <span className="line">{text}</span>,
   "lines",
 );
+const MemoMarkdown = memo(Markdown);
 const components: Components = {
   strong: ({ children }) => <button>{children}</button>,
 };
 const root = createRoot(document.querySelector("main")!);
 Object.assign(window, {
-  markdown(content: string, streaming: boolean, baseline = false) {
-    flushSync(() =>
-      root.render(
-        baseline ? (
-          <Markdown components={components}>{content}</Markdown>
-        ) : (
-          <Galley content={content} components={components} streaming={streaming} />
-        ),
-      ),
-    );
+  markdown(
+    content: string,
+    streaming?: boolean,
+    baseline: boolean | "memo" = false,
+    history?: string[],
+  ) {
+    const Parser = baseline === "memo" ? MemoMarkdown : Markdown;
+    const reply = (text: string, live: boolean | undefined, key: number) =>
+      baseline ? (
+        <Parser key={key} components={components}>
+          {text}
+        </Parser>
+      ) : (
+        <Galley key={key} components={components} streaming={live}>
+          {text}
+        </Galley>
+      );
+    flushSync(() => {
+      const active = reply(content, streaming, -1);
+      root.render(history ? [...history.map((text, i) => reply(text, false, i)), active] : active);
+    });
   },
   batch(blocks: string[], streaming: boolean) {
     flushSync(() =>

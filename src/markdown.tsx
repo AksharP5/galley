@@ -27,24 +27,29 @@ function positions(offset: number, lines: number) {
 
 // A flush-left fence has no indentation to strip. Parse its info string normally,
 // then supply literal code as text, never as Markdown or HTML.
-function literalCode(text: string) {
+function literalCode(text: string, needsPosition: boolean) {
   if (!text.startsWith("```") && !text.startsWith("~~~")) return;
   const header = /^(`{3}(?!`)[^`\n]*|~{3}(?!~)[^\n]*)\n/.exec(text)?.[0];
-  if (!header || /[\r\0]/.test(text)) return;
+  if (!header || /\0|\r(?!\n)/.test(text)) return;
   const body = text.slice(header.length);
-  const close = (
-    header[0] === "`" ? /(?:^|\n) {0,3}`{3,}[ \t]*(?=\n|$)/ : /(?:^|\n) {0,3}~{3,}[ \t]*(?=\n|$)/
-  ).exec(body);
+  const close =
+    body.includes(header.slice(0, 3)) &&
+    (header[0] === "`"
+      ? /(?:^|\r?\n) {0,3}`{3,}[ \t]*(?=\r?\n|$)/
+      : /(?:^|\r?\n) {0,3}~{3,}[ \t]*(?=\r?\n|$)/
+    ).exec(body);
   const end = close ? header.length + close.index + close[0].length : text.length;
-  if (end < text.length && /[^\n]/.test(text.slice(end))) return;
-  const value = close ? body.slice(0, close.index) : body.endsWith("\n") ? body.slice(0, -1) : body;
+  if (end < text.length && /[^\r\n]/.test(text.slice(end))) return;
+  const value = close
+    ? body.slice(0, close.index)
+    : body.slice(0, body.endsWith("\r\n") ? -2 : body.endsWith("\n") ? -1 : undefined);
 
   function restore() {
     return (tree: MarkdownRoot) => {
       const code = tree.children[0];
       if (code?.type !== "code") throw new Error("Expected a fenced code block");
       code.value = value;
-      if (code.position) {
+      if (needsPosition && code.position) {
         let line = 1;
         for (let i = text.indexOf("\n"); i >= 0 && i < end; i = text.indexOf("\n", i + 1)) line++;
         code.position.end = {
@@ -70,16 +75,23 @@ function CodeLines({ text }: { text: string }) {
     const first = text.indexOf("\n", previous) + 1;
     setCuts(first < end ? [...cuts, first, end] : [...cuts, end]);
   } else if (end < previous) {
-    setCuts(end ? [end] : []);
+    // The third closing backtick removes the first two from the code.
+    // Keep earlier text nodes intact when the visible code gets shorter.
+    const retained = cuts.filter((cut) => cut < end && text[cut - 1] === "\n");
+    if (end) retained.push(end);
+    setCuts(retained);
   }
   const parts = [];
   let start = 0;
   for (const cut of cuts) {
     if (text[cut - 1] !== "\n") continue; // A correction moved this line break.
-    parts.push(text.slice(start, cut));
-    start = cut;
+    // The synthetic LF can become a real CRLF. Keep the separator with the
+    // following text so this change leaves the selected line untouched.
+    const next = cut - (text[cut - 2] === "\r" ? 2 : 1);
+    parts.push(text.slice(start, next));
+    start = next;
   }
-  parts.push(text.slice(start));
+  parts.push(text.slice(start, -1), text.slice(-1));
   return parts;
 }
 
@@ -105,15 +117,14 @@ const Part = memo(function Part({
   lines: number;
   components: Options["components"];
 }) {
-  const code = literalCode(text);
+  const customCode = Boolean(components?.pre || components?.code);
+  const code = literalCode(text, customCode);
 
   return (
     <>
       {offset > 0 && "\n"}
       <Markdown
-        components={
-          components?.pre || components?.code ? components : { ...components, pre: CodeBlock }
-        }
+        components={customCode ? components : { ...components, pre: CodeBlock }}
         remarkPlugins={code ? [code.restore] : undefined}
         rehypePlugins={components && offset ? [positions(offset, lines)] : undefined}
       >
@@ -152,7 +163,7 @@ function advance(text: string, history: History): History {
     !text.startsWith(history.prefix) ||
     (reference >= 0 && reference <= history.prefix.length) ||
     (history.prefix &&
-      (history.prefix.endsWith("\n\n") ? continuation.test(tail) : !fence.test(tail)))
+      (/\n\r?\n$/.test(history.prefix) ? continuation.test(tail) : !fence.test(tail)))
   ) {
     history = empty;
   }
@@ -160,6 +171,7 @@ function advance(text: string, history: History): History {
   if (
     text.startsWith("\ufeff") ||
     (text.indexOf("\n\n", start) < 0 &&
+      text.indexOf("\n\r\n", start) < 0 &&
       text.indexOf("\n```", start) < 0 &&
       text.indexOf("\n~~~", start) < 0)
   )
@@ -169,9 +181,11 @@ function advance(text: string, history: History): History {
   let open: string | undefined;
   let blank = false;
   let content = false;
+  let contentEnd = start;
   while (start < text.length) {
     const end = text.indexOf("\n", start);
-    const line = text.slice(start, end < 0 ? undefined : end);
+    const lineEnd = end < 0 ? text.length : text[end - 1] === "\r" ? end - 1 : end;
+    const line = text.slice(start, lineEnd);
     if (line.includes("\r")) break;
     if (open) {
       const close = closer.exec(line)?.[1];
@@ -183,11 +197,12 @@ function advance(text: string, history: History): History {
       // A top-level fence can also interrupt a paragraph without a blank line.
       open = fence.exec(line)?.[1];
       if (content && (open || (blank && !continuation.test(line))))
-        last = { end: start - (blank ? 2 : 1), offset: start, lines };
+        last = { end: contentEnd, offset: start, lines };
       blank = false;
       if (!content && /\S/.test(line)) content = true;
       if (!open && ambiguous.test(line)) break;
     }
+    if (!blank) contentEnd = lineEnd;
     if (end < 0) break;
     start = end + 1;
     lines++;
@@ -198,10 +213,10 @@ function advance(text: string, history: History): History {
 }
 
 /** Pass the complete Markdown source on each update. Use one React key per reply. */
-export function Galley({
+export const Galley = memo(function Galley({
   content,
   children,
-  streaming,
+  streaming = true,
   components,
   remarkPlugins,
   rehypePlugins,
@@ -230,7 +245,9 @@ export function Galley({
     );
   }
   return <Streaming text={text} components={components} />;
-}
+});
+
+export default Galley;
 
 function Streaming({ text, components }: { text: string; components: Options["components"] }) {
   const [history, setHistory] = useState(() => advance(text, empty));
