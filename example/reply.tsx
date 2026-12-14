@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createStream } from "@aksharp5/galley";
 import { Galley } from "@aksharp5/galley/markdown";
@@ -13,22 +13,25 @@ const answer = [
 function Reply() {
   const [content, setContent] = useState("");
   const [running, setRunning] = useState(true);
+  const stop = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!running) return;
     const stream = createStream<string>(setContent);
-    let offset = 0;
-    const timer = setInterval(() => {
-      offset++;
-      if (offset < answer.length) {
-        stream.push(answer.slice(0, offset));
-        return;
-      }
+    let received = "";
+    function finish() {
       clearInterval(timer);
-      stream.finish(answer);
+      stream.finish(received);
       setRunning(false);
+    }
+    stop.current = finish;
+    const timer = setInterval(() => {
+      received = answer.slice(0, received.length + 1);
+      if (received === answer) finish();
+      else stream.push(received);
     }, 10);
     return () => {
+      stop.current = null;
       clearInterval(timer);
       stream.cancel();
     };
@@ -37,11 +40,13 @@ function Reply() {
   return (
     <>
       <header>
+        <strong>Galley</strong>
         <output>{running ? "Writing" : content === answer ? "Complete" : "Stopped"}</output>
         <button
           onClick={() => {
-            if (!running) setContent("");
-            setRunning(!running);
+            if (running) return stop.current?.();
+            setContent("");
+            setRunning(true);
           }}
         >
           {running ? "Stop" : "Replay"}
@@ -50,7 +55,7 @@ function Reply() {
       <h1>Why does switching projects show the wrong file?</h1>
       <details>
         <summary>Read cache.ts</summary>
-        <pre>cache.set(name, result);</pre>
+        <pre><code>cache.set(name, result);</code></pre>
       </details>
       <article aria-label="Reply" aria-busy={running}>
         <Galley content={content} streaming={running} />

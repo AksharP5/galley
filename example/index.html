@@ -2,17 +2,30 @@
 <html lang="en">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Galley example</title>
+  <title>Galley · Streaming Markdown</title>
   <style>
-    :root { color-scheme: light dark; font: 17px/1.6 system-ui, sans-serif; }
-    body { margin: 6vh auto; max-width: 40rem; padding: 0 1rem; }
-    main { overflow-wrap: anywhere; }
-    h1 { font-size: 1.35rem; line-height: 1.3; }
-    button, summary { font: inherit; cursor: pointer; }
-    button { padding: .2rem .8rem; }
-    header { display: flex; align-items: center; justify-content: space-between; }
-    output, summary { color: light-dark(#3f5f75, #9fcbdf); }
-    pre { white-space: pre-wrap; padding: 1rem; background: light-dark(#f2f4f6, #25292e); }
+    :root {
+      color-scheme: light dark;
+      font: 106.25%/1.6 system-ui, sans-serif;
+      color: light-dark(#20272b, #e5e9eb);
+      background: light-dark(#fff, #141718);
+      --accent: light-dark(#086353, #83dac3);
+      --line: light-dark(#dce1e0, #343d3e);
+    }
+    body { margin: 4vh auto; max-width: 38rem; padding: 0 1rem; overflow-wrap: anywhere; }
+    header { display: flex; align-items: center; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+    header strong { margin-right: auto; font-size: 1.15rem; letter-spacing: -.03em; }
+    output { color: light-dark(#515d61, #abb8bb); font-size: .9rem; }
+    button, summary { font: inherit; cursor: pointer; font-weight: 550; }
+    button { width: 5rem; min-height: 44px; color: light-dark(white, #10251f); background: var(--accent); border: 0; border-radius: .45rem; }
+    button:hover { filter: brightness(1.1); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    h1 { font-size: clamp(1.35rem, 5vw, 1.75rem); letter-spacing: -.03em; line-height: 1.25; margin: 1.2em 0 .3em; text-wrap: balance; }
+    summary { color: var(--accent); width: fit-content; line-height: 44px; }
+    code, pre { background: light-dark(#f1f5f4, #212829); border-radius: .35rem; }
+    code { font: .9em/1.6 ui-monospace, monospace; }
+    p code { padding: .1em .25em; }
+    pre { white-space: pre-wrap; padding: 1rem; }
   </style>
   <main></main>
   <script type="module" src="./reply.tsx"></script>

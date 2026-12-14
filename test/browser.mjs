@@ -320,14 +320,19 @@ try {
     const name = new URL(route.request().url()).pathname.slice(1);
     return route.fulfill({ path: resolve(".local/example", name) });
   });
+  await page.clock.install({ time: new Date(0) });
+  await page.clock.pauseAt(new Date(1000));
   await page.goto("https://example.test/index.html");
-  await page.getByText("Read cache.ts").click();
   const reply = page.getByRole("article");
-  await page.waitForFunction(() => document.querySelector("article")?.innerText.includes("cache"));
-  await page.getByRole("button", { name: "Stop" }).click();
-  const partial = await reply.innerText();
-  await page.waitForTimeout(100);
-  assert.equal(await reply.innerText(), partial);
+  await reply.waitFor({ state: "attached" });
+  // Stop between frames. The last characters have arrived but may not be visible yet.
+  await page.clock.runFor(140);
+  await page.getByRole("button", { name: "Stop" }).press("Enter");
+  assert.equal(await reply.innerText(), "The cache uses");
+  await page.clock.runFor(5000);
+  assert.equal(await reply.innerText(), "The cache uses");
+  await page.clock.resume();
+  await page.getByText("Read cache.ts").click();
   await page.getByRole("button", { name: "Replay" }).click();
   await page.getByText("Complete", { exact: true }).waitFor();
   assert.equal(
