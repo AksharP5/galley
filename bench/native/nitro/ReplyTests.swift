@@ -3,20 +3,16 @@ import UIKit
 
 @MainActor
 final class ReplyTests: XCTestCase {
-  private func visibleText(_ view: UIView) -> String {
-    guard !view.isHidden, view.alpha > 0, let window = view.window else { return "" }
-    if let text = view as? UITextView, window.bounds.intersects(view.convert(view.bounds, to: window)) {
-      return text.text ?? ""
+  private func visibleText(_ view: UIView, in window: UIWindow) -> String {
+    guard !view.isHidden, view.alpha > 0 else { return "" }
+    var accessible = ""
+    if window.bounds.intersects(view.convert(view.bounds, to: window)) {
+      if let text = view as? UITextView { return text.text ?? "" }
+      if let label = view as? UILabel { return label.text ?? "" }
+      // T3's tiled code block exposes its source as a single VoiceOver element.
+      if view.isAccessibilityElement { accessible = view.accessibilityLabel ?? "" }
     }
-    if let label = view as? UILabel, window.bounds.intersects(view.convert(view.bounds, to: window)) {
-      return label.text ?? ""
-    }
-    // T3's tiled code block exposes its source as a single VoiceOver element.
-    if view.isAccessibilityElement, window.bounds.intersects(view.convert(view.bounds, to: window)),
-       let code = view.accessibilityLabel, code.contains("seconds = 60;") {
-      return code
-    }
-    return view.subviews.map(visibleText).joined(separator: "\n")
+    return accessible + "\n" + view.subviews.map { visibleText($0, in: window) }.joined(separator: "\n")
   }
 
   func testStreamingReply() async throws {
@@ -24,9 +20,10 @@ final class ReplyTests: XCTestCase {
     var partial = false
     var settled = 0
     var seen = ""
+    var windows = [UIWindow]()
     for _ in 0..<450 {
-      seen = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        .flatMap(\.windows).map(visibleText).joined(separator: "\n")
+      windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+      seen = windows.map { visibleText($0, in: $0) }.joined(separator: "\n")
         .split(whereSeparator: \.isWhitespace).joined(separator: " ")
       if seen.contains("Calculating") { initial = true }
       let answer = seen.contains("Sixty seconds in one minute.")
@@ -40,6 +37,14 @@ final class ReplyTests: XCTestCase {
       }
       try await Task.sleep(nanoseconds: 100_000_000)
     }
-    XCTFail("Unsettled reply, initial=\(initial), partial=\(partial), last text=\(seen)")
+    var hierarchy = [String]()
+    func describe(_ view: UIView, depth: Int) {
+      guard hierarchy.count < 60 else { return }
+      let state = view.isHidden || view.alpha == 0 ? "hidden" : "visible"
+      hierarchy.append("\(depth) \(type(of: view)) \(state) \(view.frame)")
+      for child in view.subviews { describe(child, depth: depth + 1) }
+    }
+    for window in windows { describe(window, depth: 0) }
+    XCTFail("Unsettled reply, initial=\(initial), partial=\(partial), last text=\(seen.prefix(600))\n\(hierarchy.joined(separator: "\n"))")
   }
 }
