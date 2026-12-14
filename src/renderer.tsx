@@ -154,6 +154,19 @@ function resolveLinks(text: string, parts: Section[], plugins: Plugins): Resolve
 const plain = documentParser(false);
 const positioned = documentParser(true);
 
+// An inline components={{p: Paragraph}} can be new on every token while
+// every tag still renders with the same component.
+function sameComponents(a: Options["components"], b: Options["components"]) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const current: Record<string, unknown> = b;
+  const entries = Object.entries(a);
+  return (
+    entries.length === Object.keys(b).length &&
+    entries.every(([tag, component]) => Object.hasOwn(b, tag) && current[tag] === component)
+  );
+}
+
 function useRenderer(plugins: Plugins, components: Options["components"]) {
   // Existing row elements can only be reused with the same component mappings.
   return useMemo(() => {
@@ -414,38 +427,44 @@ export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[numbe
     if (streaming && !hasStreamed) setHasStreamed(true);
     // Only the unconfigured GFM preset has known section boundaries.
     // Other plugins and filters can observe the whole document.
-    if (
+    const configured = Boolean(
       (remarkPlugins?.length && (remarkPlugins.length !== 1 || remarkPlugins[0] !== gfm)) ||
-      rehypePlugins?.length ||
-      Object.values(options).some((value) => value != null)
-    ) {
-      if (
-        gfm &&
-        !remarkPlugins?.some((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === gfm)
-      ) {
-        remarkPlugins = [gfm, ...(remarkPlugins ?? [])];
-      }
+        rehypePlugins?.length ||
+        Object.values(options).some((value) => value != null),
+    );
+    const active = configured ? undefined : components;
+    const [previous, setPrevious] = useState(() => active);
+    const overrides = sameComponents(previous, active) ? previous : active;
+    if (previous !== overrides) setPrevious(() => overrides);
+
+    const reply = useMemo(() => {
+      if (configured) return;
+      if (hasStreamed) return <Streaming text={text} components={overrides} plugins={plugins} />;
+      const code = literalCode(text, Boolean(overrides));
+      const parser = code ? [code.restore] : parserFor(text, plugins, Boolean(overrides));
       return (
-        <Markdown
-          components={components}
-          remarkPlugins={remarkPlugins}
-          rehypePlugins={rehypePlugins}
-          {...options}
-        >
-          {text}
-        </Markdown>
-      );
-    }
-    if (!hasStreamed) {
-      const code = literalCode(text, Boolean(components));
-      const parser = code ? [code.restore] : parserFor(text, plugins, Boolean(components));
-      return (
-        <Markdown components={components} remarkPlugins={parser}>
+        <Markdown components={overrides} remarkPlugins={parser}>
           {code?.header ?? text}
         </Markdown>
       );
+    }, [configured, hasStreamed, text, overrides]);
+    if (reply) return reply;
+    if (
+      gfm &&
+      !remarkPlugins?.some((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === gfm)
+    ) {
+      remarkPlugins = [gfm, ...(remarkPlugins ?? [])];
     }
-    return <Streaming text={text} components={components} plugins={plugins} />;
+    return (
+      <Markdown
+        components={components}
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
+        {...options}
+      >
+        {text}
+      </Markdown>
+    );
   });
 }
 

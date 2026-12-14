@@ -113,6 +113,16 @@ try {
   });
   assert.deepEqual(paragraph, { selected: "code", backward: true, corrected: "" });
 
+  const overrides = await page.evaluate(() => {
+    window.overrides("Checking", true);
+    const renders = window.overrides("Checking the cache", true);
+    const tail = document.querySelector("main p:last-child").textContent;
+    window.overrides("Done", false);
+    const replaced = Array.from(document.querySelectorAll("strong"), (el) => el.textContent);
+    return { renders, tail, replaced };
+  });
+  assert.deepEqual(overrides, { renders: 0, tail: "Checking the cache", replaced: ["Saved", "Live"] });
+
   const streamed = await page.evaluate(() => {
     const prefix = "Review **changes**.\n\nHere is the [file][link].";
     window.markdown("", true);

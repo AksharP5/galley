@@ -36,9 +36,15 @@ Each cell shows **`react-markdown` → Galley** in milliseconds. Timing begins w
 | Second footnote reference after 260 paragraphs | 20.45 → 10.05 | 373.25 → 33.00 | 17.30 → 1.55 | 14.85 → 1.25 |
 | One live reply below 40 saved replies | 3.80 → 2.30 | 60.80 → 11.60 | 2.75 → 0.60 | 2.45 → 0.50 |
 
-Both GFM renderers use `remark-gfm`. The code example has no highlighter. In the history test, wrapping `react-markdown` in `memo` cut the 24 updates from 60.80 to 12.95 ms, close to Galley’s 11.60 ms. Finish took 0.40 ms with `memo` and 0.50 ms with Galley. Both need stable props to skip work.
+Both GFM renderers use `remark-gfm`. The code example has no highlighter. In the history test, wrapping `react-markdown` in `memo` cut the 24 updates from 60.80 to 12.95 ms, close to Galley’s 11.60 ms. Finish took 0.40 ms with `memo` and 0.50 ms with Galley. Both used stable props.
 
-The table shows medians from two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each ran four rounds after a warm-up, reversing the order each round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The command above runs four measured rounds on one machine. Differences of a few tenths of a millisecond vary between runs.
+The table covers [Galley 9e21866](https://github.com/AksharP5/galley/commit/9e21866b691d3dcfb639719e54c62922312e3521). It shows medians from two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each ran four rounds after a warm-up, reversing the order each round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The command above runs four measured rounds on one machine. Differences of a few tenths of a millisecond vary between runs.
+
+## Inline components
+
+If you pass `components={{ p: Paragraph }}`, Galley now compares the entries before it discards earlier work. In a separate GFM run, creating the mapping and `[remarkGfm]` array on every update took **89.8 → 15.6 ms** across the 24 mixed-reply updates. Moving the props outside the component took **15.9 → 15.1 ms**. Under 40 saved replies, the inline case took **30.65 → 15.10 ms**.
+
+These are medians against 9e21866 from six alternating rounds on one machine with the same browser settings. We used the mixed and history inputs above with stable paragraph, code and list item renderers. Defining a new link component on every update still invalidates the mapping. That history case took **29.95 → 32.15 ms**. Keep component functions stable when you can.
 
 ## Opening a reply and keeping it in memory
 

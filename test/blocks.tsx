@@ -1,5 +1,5 @@
 import { Activity, Children, cloneElement, isValidElement, memo } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, PropsWithChildren } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import Gfm from "@aksharp5/galley/gfm";
@@ -21,8 +21,14 @@ const Code = createBlockRenderer<string, undefined>(
 );
 const MemoMarkdown = memo(Markdown);
 
+let buttonRenders = 0;
+function Button({ children }: PropsWithChildren) {
+  buttonRenders++;
+  return <button>{children}</button>;
+}
+
 const components: Components = {
-  strong: ({ children }) => <button>{children}</button>,
+  strong: Button,
 };
 const quote: Components = {
   blockquote: ({ children }) => (
@@ -59,6 +65,23 @@ const gfmComponents: Components = {
 };
 const root = createRoot(document.querySelector("main")!);
 Object.assign(window, {
+  overrides(tail: string, editable: boolean) {
+    const strong = editable ? Button : "strong";
+    buttonRenders = 0;
+    flushSync(() =>
+      root.render(
+        <>
+          <Gfm components={{ strong }} streaming={false}>
+            **Saved**
+          </Gfm>
+          <Gfm components={{ strong }} remarkPlugins={[remarkGfm]}>
+            {"**Live**\n\n" + tail}
+          </Gfm>
+        </>,
+      ),
+    );
+    return buttonRenders;
+  },
   quoted(text: string) {
     flushSync(() => root.render(<Galley content={text} components={quote} />));
   },

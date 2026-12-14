@@ -67,7 +67,7 @@ Galley finds places where the reply can safely split. React reuses the finished 
 | A late link or footnote definition | Resolves sections with references together. Unrelated paragraphs stay mounted and footnotes share one footer. |
 | Custom plugins, filters or URL rules | Passes the complete document to `react-markdown` so your options see the same input. |
 
-Reuse your `components` object between renders. Custom components receive the original source positions. If you supply your own paragraph or code renderer, it controls selection inside it. A highlighter still receives the complete code string.
+You can write `components={{ a: Link }}` inline. Define `Link` outside the rendering function so it stays the same component across updates. Custom components receive the original source positions. If you supply your own paragraph or code renderer, it controls selection inside it. A highlighter still receives the complete code string.
 
 Already have a parser? [Use your own renderer](docs/rendering.md) to reuse blocks or highlighted lines. If updates arrive faster than the display can show them, [schedule full snapshots](docs/rendering.md#optional-frame-scheduling). Skip that step when your app already batches updates.
 
