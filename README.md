@@ -56,6 +56,8 @@ Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select t
 
 ## Evidence
 
+In [two browser runs](docs/evaluation.md#react-markdown-comparison), Galley spent 91–92% less time updating a 260-paragraph reply than `react-markdown`. A short reply was about even. A link defined at the end forced a full parse and took slightly longer to finish.
+
 Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to compare the Markdown component with `react-markdown` on identical replies. Set `CHROMIUM` to your browser executable if it isn’t at `/usr/bin/chromium`.
 
 The [full T3 Code demo](docs/app.md#try-the-app) uses the lower-level renderer and T3’s own Markdown parser. On a long prose reply, the integration used 21% less main-thread time than T3 with the standalone fixes alone. The standalone fixes accounted for most of the improvement on code. Short replies were about even and idle work sometimes increased. [See the measurements and limitations](docs/app.md).
