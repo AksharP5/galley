@@ -87,7 +87,7 @@ jobs:
           result="$RUNNER_TEMP/reply.xcresult"
           status=0
           xcodebuild test -project ReactNitro.xcodeproj -scheme ReplyTests -configuration Release \
-            "${options[@]}" -resultBundlePath "$result" \
+            "${options[@]}" -parallel-testing-enabled NO -resultBundlePath "$result" \
             -destination 'platform=iOS Simulator,name=iPhone 17' ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
             > "$RUNNER_TEMP/reply.log" 2>&1 || status=$?
           tail -60 "$RUNNER_TEMP/reply.log"

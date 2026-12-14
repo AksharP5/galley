@@ -106,7 +106,8 @@ export function startReply() {
     stream.finish(complete);
     stopReplay = replay((text, streaming) => appAtomRegistry.set(replyAtom, snapshot(text, ++sequence, streaming)));
   }
-  let timer = setTimeout(next, 3500);
+  // XCTest attaches to an already running app. Hold the draft through a cold simulator launch.
+  let timer = setTimeout(next, 10_000);
   return () => {
     clearTimeout(timer);
     stream.cancel();
