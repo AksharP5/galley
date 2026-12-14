@@ -13,7 +13,7 @@ git fetch -q --depth 1 https://github.com/pingdotgg/t3code.git "$revision"
 git checkout -q --detach FETCH_HEAD
 if [[ ${1:-} == --app ]]; then
   pnpm --filter @t3tools/web... --filter t3... --filter @t3tools/scripts... install --frozen-lockfile
-  # Private test builds cannot generate a release notice for unlicensed Galley.
+  # Keep the release license manifest out of all three local benchmark builds.
   sed -i 's/^      builtDev$/      true/' apps/web/vite.config.ts
 else
   pnpm --filter @t3tools/web... install --frozen-lockfile --ignore-scripts

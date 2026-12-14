@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { resolve } from "node:path";
+import { measureMarkdown } from "./measure.mjs";
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",
@@ -91,6 +92,34 @@ try {
   await page.evaluate(() => window.code(["edited", "", "last"]));
   assert.equal(await pre.textContent(), "edited\n\nlast");
 
+  if (process.argv.includes("--measure")) await measureMarkdown(page);
+
+  const streamed = await page.evaluate(() => {
+    const prefix = "Review **changes**.\n\nHere is the [file][link].";
+    window.markdown("", true);
+    window.markdown(prefix, true);
+    const button = document.querySelector("button");
+    button.focus();
+    const first = document.querySelector("p").firstChild;
+    getSelection().setBaseAndExtent(first, 0, first, 6);
+    const code = prefix + "\n\n```ts\nconst x = 1;\n\nconst y = 2;";
+    window.markdown(code, true);
+    const partial = document.querySelector("pre code").textContent;
+    window.markdown(code + "\n```\n\n[link]: /cache.ts", false);
+    return {
+      partial,
+      href: document.querySelector("a").getAttribute("href"),
+      focused: button === document.activeElement,
+      selected: getSelection().toString(),
+    };
+  });
+  assert.deepEqual(streamed, {
+    partial: "const x = 1;\n\nconst y = 2;\n",
+    href: "/cache.ts",
+    focused: true,
+    selected: "Review",
+  });
+
   await page.route("https://example.test/**", (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     return route.fulfill({ path: resolve(".local/example", name) });
@@ -105,6 +134,10 @@ try {
   assert.equal(await reply.innerText(), partial);
   await page.getByRole("button", { name: "Replay" }).click();
   await page.getByText("Complete", { exact: true }).waitFor();
+  assert.equal(
+    await reply.locator("pre code.language-ts").textContent(),
+    "const key = JSON.stringify([workspace, path]);\ncache.set(key, result);\n",
+  );
   assert.match(await reply.innerText(), /its own result\.$/);
   assert.equal(await reply.getAttribute("aria-busy"), "false");
   assert.equal(await page.locator("details").evaluate((el) => el.open), true);

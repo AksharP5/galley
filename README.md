@@ -1,83 +1,67 @@
 # Galley
 
-Galley renders the changing part of an AI reply while the host keeps its own Markdown, code highlighting, tools and scrolling. It works with DOM or native React components. A separate frame scheduler works without React.
+Galley renders streaming AI replies in React. When the next word arrives, it reuses finished paragraphs so the browser can spend less time rendering the same text.
 
-[Run the full T3 Code demo](docs/app.md#try-the-app) or [compare the results](docs/app.md). In four alternating runs per build, a 980-line reply finished in 3.72 s on stock T3, 2.46 s with standalone T3 fixes and 2.44 s with Galley plus the shared fixes. Galley added the most value on long prose, using 21% less main-thread time than the standalone fixes. Short replies were about even. The browser did more work than stock in the three-second idle check.
+```tsx
+import { Galley } from "@aksharp5/galley/markdown";
 
-This is a private ESM package. The [T3 Code](docs/t3.md) and [OpenCode](docs/opencode.md) experiments compare real host components with their existing renderers. These integrations run in disposable checkouts. Keep OpenCode's existing renderer. Its client already batches events, and another queue made burst latency worse.
+<Galley key={message.id} content={message.text} streaming={message.streaming} />
+```
 
-The [mobile tests](docs/t3.md#mobile-webviews) exercise the package and T3’s production web timeline in iOS WKWebView and Android WebView. The [native app tests](docs/t3.md#native-clients) feed generated replies through Galley’s scheduler in T3’s Expo and Nitro clients. Both keep their native text renderers.
+Pass the **full reply so far** on each update. Set `streaming` to `false` when the reply finishes or stops. Give each reply its own key. Your app owns the conversation, tools, approvals and scrolling.
 
-## Try it
+## Add it to a React app
 
-Use Bun 1.4.4. Run these commands in the checkout.
+Galley uses React 18 or newer and `react-markdown` 10. Install from GitHub with npm. The repository builds the package during installation.
+
+```sh
+npm install github:AksharP5/galley react-markdown@^10.1.0
+```
+
+Already using `react-markdown`? Keep your components and pass the text as children.
+
+```tsx
+import { Galley } from "@aksharp5/galley/markdown";
+
+<Galley key={message.id} streaming={message.streaming} components={components}>
+  {message.text}
+</Galley>
+```
+
+Reuse the same `components` object between updates. Galley keeps the parser’s URL handling, HTML rules and source positions. Plugins, filters and other Markdown options run on the whole reply because they can depend on distant parts of the document.
+
+## What happens as the answer grows
+
+Imagine a reply with two finished paragraphs and a third that’s still growing. Galley lets React reuse the first two while the Markdown parser works on the third. If the sender corrects an earlier paragraph, Galley renders the change. When the reply finishes, the paragraphs stay mounted so a reader can keep a selection.
+
+The shortcut works on simple, single-line paragraphs separated by blank lines. At a list, fence, reference or other ambiguous boundary, Galley keeps the remaining text together. An existing completed message starts as one document. A reply that starts with a large code block may see little benefit from the Markdown component.
+
+| If your app already has… | Use |
+| --- | --- |
+| A parser that knows where blocks or code lines end | [`createBlockRenderer`](docs/rendering.md) to keep your own React or native views |
+| More text updates than the display can show | [`createStream`](docs/rendering.md#optional-frame-scheduling) to paint the latest snapshot each frame |
+| Batching in the host | Keep that batching. An extra queue made [OpenCode](docs/opencode.md) slower during bursts. |
+
+## Try the example
+
+With Bun 1.4.4, run these commands in a clone.
 
 ```sh
 bun install --frozen-lockfile
-bun run check
 bun run example
+python3 -m http.server 8080 --bind 127.0.0.1 --directory .local/example
 ```
 
-Serve `.local/example` with a static file server. The [example](example/reply.tsx) streams a typed reply. Select the first paragraph, open the file read, then stop and replay the response. To exercise it in Chromium, run `CHROMIUM=/path/to/chromium bun run test:browser`. The default executable is `/usr/bin/chromium`.
+Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select text as it arrives, then stop and replay the answer. [View the example source](example/reply.tsx).
 
-For a local app, run `bun run build` and use a file dependency pointing at this directory. React is an optional peer. The engine owns no transport, HTML injection, clipboard access or global cache.
+## Evidence
 
-## Render a reply
+Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to compare the Markdown component with `react-markdown` on identical replies. Set `CHROMIUM` to your browser executable if it isn’t at `/usr/bin/chromium`.
 
-Declare the component once. Give each message its own key and pass the blocks your parser already recognizes.
+The [full T3 Code demo](docs/app.md#try-the-app) uses the lower-level renderer and T3’s own Markdown parser. On a long prose reply, the integration used 21% less main-thread time than T3 with the standalone fixes alone. The standalone fixes accounted for most of the improvement on code. Short replies were about even and idle work sometimes increased. [See the measurements and limitations](docs/app.md).
 
-```tsx
-import { createBlockRenderer } from "@aksharp5/galley/react";
+[Native app tests](docs/t3.md#native-clients) check the scheduler with T3’s own Expo and Nitro renderers on Android and iOS. They cover visible updates and completion. Native speed is still unmeasured.
 
-const Reply = createBlockRenderer<string, "light" | "dark">(
-  (source, theme, stable) =>
-    <HostMarkdown source={source} theme={theme} cache={stable} />
-);
+## License
 
-<Reply key={message.id} blocks={blocks} context={theme} streaming={message.streaming} />
-```
-
-- Keep the array and its values immutable. Galley compares each group of 16 blocks by value with `Object.is`. A changed group reruns its render callback. Stable groups keep their React children. The default block layout adds no wrapper elements.
-- On the web, pass `"batch"` as the second argument to share an entrance transition across blocks that arrive together. A group first mounted with 16 settled blocks gets a `div[data-galley-batch]`. Growing groups keep their original DOM as they fill. Check direct-child styles and margins before enabling this mode.
-- Block positions identify content within one reply. Use a keyed list for reorderable tool cards. Put changing render options in `context` and reuse it while the options stay the same.
-- During streaming, only the last block gets `stable=false`. This flag is a cache hint. A correction can replace earlier blocks. Read the actual message status for permissions, controls and completion.
-- A blank line can occur inside a fence or a list. A later reference can change an earlier link. When the parser cannot guarantee independent blocks, pass `[message.text]`. Keep the host's URL rules, sanitizer and extensions.
-
-## Stream a code fence on the web
-
-Use line mode inside a preformatted code block. Pass one immutable value per logical line and render each as a single inline element. The stylesheet lets the browser lay out completed groups independently. It preserves the actual text and separators for selection, copy and search.
-
-```tsx
-import "@aksharp5/galley/lines.css";
-import { createBlockRenderer } from "@aksharp5/galley/react";
-
-const Lines = createBlockRenderer<string, undefined>(
-  (line) => <span>{line}</span>,
-  "lines",
-);
-
-<pre data-wrap="true" style={{ whiteSpace: "pre-wrap" }}>
-  <code><Lines blocks={source.split("\n")} context={undefined} streaming /></code>
-</pre>
-```
-
-Use `data-wrap="true"` on a wrapping pre or its container to enable independent line boxes. For horizontal scrolling, omit the attribute or set it to `"false"`. The React grouping still works.
-
-Keep the empty last item when the source ends in a newline. For highlighting, pass the host tokenizer's line objects and render their tokens in the span. Reuse completed objects and replace the unfinished ones. A trailing newline added by a Markdown parser can disappear on the next token. Keep it in the display, outside the tokenizer's committed prefix. See the [T3 adapter](docs/t3.md) for the handling of corrections and multiline syntax.
-
-## Optional frame scheduling
-
-```ts
-import { createStream } from "@aksharp5/galley";
-
-const reply = createStream<string>(showText);
-reply.push("The");
-reply.push("The result");
-reply.finish("The result is ready.");
-```
-
-Use one stream per independently replaceable value. The first push after idle renders immediately. Further pushes before a frame replace the pending snapshot. After a quiet frame the scheduler stops. `finish(value)` cancels any pending frame and delivers the final snapshot synchronously. `cancel()` discards pending work on unmount or interruption. A host can pass its own frame function as the second argument. It must request a future callback and return its cancellation function.
-
-Keep every raw delta in the source of truth. Send only full display snapshots to Galley. Deliver errors, approvals, tool events and completion directly, even while display frames are suspended. Search and copy should read the authoritative source. Skip scheduling when the host already batches updates.
-
-See [evaluation criteria](docs/evaluation.md) for the checks to run before enabling an adapter.
+[MIT](LICENSE). The host comparisons are independent experiments. T3 Code and OpenCode are separate projects. Their patches include [upstream source notices](bench/NOTICE.md).
