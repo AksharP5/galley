@@ -9,6 +9,9 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
@@ -38,6 +41,21 @@ public class ReplyTest {
       if (exposes(node.getChild(i), value)) return true;
     }
     return false;
+  }
+
+  private static void readRows(AccessibilityNodeInfo node, List<String> rows, Rect previous) {
+    if (node == null) return;
+    String text = String.valueOf(node.getText());
+    if (node.isVisibleToUser() && (text.contains("Duration") || text.contains("Minute") || text.contains("Hour"))) {
+      Rect rect = new Rect();
+      node.getBoundsInScreen(rect);
+      Log.i("Galley", "Row " + text + " " + rect + " heading=" + node.isHeading());
+      assertTrue("Empty or overlapping row", !rect.isEmpty() && rect.top >= previous.bottom);
+      assertTrue("Wrong heading", node.isHeading() == rows.isEmpty());
+      rows.add(text);
+      previous.set(rect);
+    }
+    for (int i = 0; i < node.getChildCount(); i++) readRows(node.getChild(i), rows, previous);
   }
 
   @Test public void streamingReply() {
@@ -82,6 +100,12 @@ public class ReplyTest {
           String expectRows = InstrumentationRegistry.getArguments().getString("expectRows");
           if (expectRows != null) {
             boolean expected = Boolean.parseBoolean(expectRows);
+            if (expected) {
+              List<String> rows = new ArrayList<>();
+              readRows(window, rows, new Rect());
+              assertTrue("Missing, duplicated or misordered rows: " + rows,
+                rows.equals(Arrays.asList("Duration, Seconds", "Minute, 60", "Hour, 3600")));
+            }
             assertTrue("Table exposure differs", header == expected && first == expected && last == expected && value == expected);
           }
           boolean tail = exposes(window, "// End of code");
@@ -97,6 +121,7 @@ public class ReplyTest {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> collect(root.get(), text));
             return text.toString();
           });
+          assertTrue("Stale table after reuse", !exposes(accessibility.getRootInActiveWindow(), "Duration"));
           return;
         }
         SystemClock.sleep(100);
