@@ -25,14 +25,30 @@ We also checked whether a reader can get the answer from the native accessibilit
 
 With [the table fix](https://github.com/pingdotgg/t3code/pull/55845), both platforms exposed **Duration, Seconds**, **Minute, 60** and **Hour, 3600** in order. Only the first row was a heading. After replacing the table with a quoted one, only **Period, Seconds** and **Ten minutes, 600** remained. That checks image alt text, inline code and an empty row.
 
-The [release build](https://github.com/AksharP5/galley/actions/runs/49315320310) ran [XCTest](bench/native/nitro/ReplyTests.swift) on the iPhone 17 simulator. We ran the [Android instrumentation](bench/native/nitro/ReplyTest.java) from the APK pair on Android 14. These tests inspect labels and bounds. They do not check spoken output.
+In a wide table, Android can group the rows under the horizontal scroller. We compared [two release builds](https://github.com/AksharP5/galley/actions/runs/49330802141) on Android 14. Both exposed the five labels across the two tables. With the fix, all five rows also reported that a screen reader could focus them individually. The wide table kept keyboard focus on the scroller. The same run passed [XCTest](bench/native/nitro/ReplyTests.swift) on the iPhone 17 simulator.
 
 ## Reproduce
 
 Use the [React Native revision](https://github.com/AksharP5/galley/tree/7acae85cf060991cbf9a5fc6d4d55ebab9c7031e) and [Nitro revision](https://github.com/AksharP5/galley/tree/74edb79da87d9e8979f1bd8b6d6422b8994b600e) for the table. Both pin [T3 Code 688d971](https://github.com/pingdotgg/t3code/commit/688d971d06951f9dd8103e895293726e4dfd7a33). The Android Nitro build includes the [one-line code accessibility fix](https://github.com/pingdotgg/t3code/pull/55764). Later builds test tables too.
 
 - The iOS release jobs run XCTest on an iPhone 17 simulator. The Nitro workflow uses Swift 6.4.3 with project metadata adjusted for the hosted Xcode 26 runner. The first run missed the startup draft on a cold launch. Holding the draft longer before starting the stream fixed the fixture.
-- Android jobs build release APKs and instrumentation. We installed each pair on a separate Android 14 x86-64 container without Google Play. React Native uses release JS with Android minification and resource shrinking disabled. Follow the [Android test steps](docs/t3.md#reproduce-native-tests) in a disposable environment. Run the sample parser in this checkout.
+- Android jobs build release APKs and instrumentation. We installed each pair on a separate Android 14 x86-64 container without Google Play. React Native uses release JS with Android minification and resource shrinking disabled. For the timing runs above, follow the [Android test steps](https://github.com/AksharP5/galley/blob/host-benchmarks/docs/t3.md#reproduce-native-tests) with the APK pair from the corresponding revision. Process one run at a time with the sample parser from that revision.
 - These probes read native views. They do not verify physical display latency, touch input, system text scaling, keyboard and IME behavior or spoken VoiceOver or TalkBack.
+
+### Check Android table focus
+
+Use the [Nitro workflow](.github/workflows/native-nitro.yml) on `native-replay`. It builds a pair of APKs per variant and keeps them for one day. After installing each pair on a fresh test device, run [the instrumentation](bench/native/nitro/ReplyTest.java) with the corresponding expectation. The two variants have the same row labels. Only `accessible` marks each row as a screen reader focus target.
+
+```sh
+# nitro-android-accessible
+adb shell am instrument -w -e expectCode true -e expectRows true -e separateRows true \
+  com.t3tools.nitrotrial.test/androidx.test.runner.AndroidJUnitRunner
+
+# nitro-android-labels
+adb shell am instrument -w -e expectCode true -e expectRows true -e separateRows false \
+  com.t3tools.nitrotrial.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Both commands should report `OK (1 test)`. The test also checks that row bounds do not overlap and that the original labels disappear when the table changes.
 
 [MIT](LICENSE) · [Source notices](bench/NOTICE.md)
