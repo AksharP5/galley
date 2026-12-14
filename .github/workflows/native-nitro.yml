@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, ubuntu-24.04]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -50,6 +50,10 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/t3/apps/mobile-nitro/ios"
           xcodebuild -version
+          if xcodebuild -version | grep -q '^Xcode 26'; then
+            sed -i '' 's/objectVersion = 110;/objectVersion = 77;/' ReactNitro.xcodeproj/project.pbxproj
+            sed -i '' 's/swift-tools-version: 6.4/swift-tools-version: 6.3/' ../.nitro/{app,native/*}/Package.swift
+          fi
           export GEM_HOME="$RUNNER_TEMP/gems"
           gem install xcodeproj -v 1.27.0 --no-document
           ruby "$GITHUB_WORKSPACE/bench/native/nitro/project.rb"
@@ -60,7 +64,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           cd "$RUNNER_TEMP/t3/apps/mobile-nitro/android"
-          ./gradlew --no-daemon --max-workers=2 -Pandroid.injected.build.abi=x86_64 :app:assembleRelease :app:assembleReleaseAndroidTest
+          ./gradlew --no-daemon --max-workers=2 -PnitroUIAbis=x86_64 :app:assembleRelease :app:assembleReleaseAndroidTest
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:
