@@ -10,6 +10,8 @@ const codePrefix =
 const workloads = {
   short: { rows: 0, prefix: "", count: 36, period: 35 },
   long: { rows: 2000, prefix: prose, count: 60, period: 25 },
+  steady: { rows: 2000, prefix: prose, count: 60, period: 25, settle: 1400 },
+  huge: { rows: 2000, prefix: prose.repeat(6), count: 60, period: 25, settle: 1400 },
   burst: { rows: 2000, prefix: prose, count: 180, period: 5 },
   code: { rows: 2000, prefix: codePrefix + "```\n\n", count: 90, period: 10 },
   smallCode: { rows: 0, prefix: "```ts\n// ", count: 48, period: 25 },
@@ -26,7 +28,7 @@ const round = (x) => Math.round(x * 10) / 10;
 
 async function run(browser, build, workload) {
   const growing = workload === "open" || workload === "smallCode";
-  const { rows, prefix, count, period } = workloads[workload];
+  const { rows, prefix, count, period, settle = 350 } = workloads[workload];
   const { page, errors } = await open(browser, build, rows);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
@@ -64,7 +66,7 @@ async function run(browser, build, workload) {
     }
     throw Error("Missing initial content");
   }, prefix);
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(settle);
   await cdp.send("HeapProfiler.collectGarbage");
   const before = await metrics();
   const { latency, commit, queue, gaps, seen, duration, end, distance } = await page.evaluate(
@@ -211,7 +213,7 @@ try {
   const names = process.argv.slice(3);
   for (let i = 0; i < Number(process.argv[2] ?? 4); i++) {
     for (const workload of names.length ? names : Object.keys(workloads)) {
-      const builds = ["control", "host", "galley"];
+      const builds = process.env.BUILDS?.split(",") ?? ["control", "host", "galley"];
       for (const build of i % 2 ? builds.reverse() : builds) {
         console.log(JSON.stringify(await run(browser, build, workload)));
       }

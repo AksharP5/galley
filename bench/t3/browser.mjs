@@ -10,7 +10,7 @@ export function launch() {
 
 export async function open(browser, build, rows, existing) {
   const page = existing ?? (await browser.newPage({ viewport: { width: 960, height: 720 } }));
-  const root = join(process.env.T3, "apps/web", build);
+  const root = join(process.env.T3, "apps/web/dist", build);
   const errors = [];
   page.on("pageerror", (error) => {
     errors.push(error.message);

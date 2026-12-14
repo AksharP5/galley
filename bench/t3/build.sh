@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-revision=86774b4fa98fa4c91a13b7ee00260d8c6212dc12
+revision=301fdf76d54de87c1e4e7d3b3bee72264146c1d6
 : "${T3:?Set T3 to a new empty directory}"
 cd "$T3"
 [[ -z $(ls -A) ]] || { echo "Use an empty directory for the temporary clone" >&2; exit 1; }
@@ -14,7 +14,7 @@ cp "$here/fixture.html" apps/web/
 git apply "$here/fixture.patch"
 export T3CODE_WEB_SOURCEMAP=0
 build() {
-  (cd apps/web && node_modules/.bin/vp build --outDir "$1")
+  (cd apps/web && node_modules/.bin/vp build --outDir "dist/$1")
 }
 build control
 git apply "$here/code.patch"
@@ -23,7 +23,15 @@ build host
 git apply -R "$here/keep.patch" "$here/host.patch"
 pkg=apps/web/node_modules/@aksharp5/galley
 mkdir -p "$pkg/src"
-cp "$here/../../src/lines.css" "$pkg/src/"
-cp -R "$here/../../dist" "$here/../../package.json" "$pkg/"
-git apply "$here/galley.patch"
-build galley
+adapter() {
+  local source=$1
+  cp "$source/src/lines.css" "$pkg/src/"
+  cp -R "$source/dist" "$source/package.json" "$pkg/"
+  git apply "$source/bench/t3/galley.patch"
+  build "$2"
+}
+if [[ -n ${PRIOR:-} ]]; then
+  adapter "$PRIOR" prior
+  git apply -R "$PRIOR/bench/t3/galley.patch"
+fi
+adapter "$here/../.." galley

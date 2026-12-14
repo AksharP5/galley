@@ -51,11 +51,16 @@ async function check(browser, build) {
     states.push(
       await live.evaluate((el) => ({
         text: el.innerText,
+        // Base UI numbers tooltips in mount order, including virtualized history.
         tags: [
           ...el.querySelectorAll(
             "p,ol,ul,li,strong,pre,code,table,tr,td,a,details,[role=heading],h4",
           ),
-        ].map((e) => [e.tagName, e.getAttribute("href"), e.getAttribute("id")]),
+        ].map((e) => [
+          e.tagName,
+          e.getAttribute("href"),
+          e.id.replace(/^base-ui-_r_\w+_$/, "base-ui"),
+        ]),
       })),
     );
   }
@@ -259,8 +264,73 @@ async function streamingCode(browser, build) {
   return states;
 }
 
+async function prose(browser, build) {
+  const { page, errors } = await open(browser, build, 0);
+  page.setDefaultTimeout(5000);
+  const live = page.locator(".chat-markdown[data-streaming]");
+  const prefix = Array.from(
+    { length: 50 },
+    (_, i) => "Passage " + i + " with **context**.",
+  ).join("\n\n");
+  const push = async (text) => {
+    await page.evaluate((value) => window.push(value), text);
+    await settle(page);
+  };
+  await page.evaluate(() => document.fonts.ready);
+  await push(prefix + "\n\nNext word");
+  const opacityTransitions = (el) =>
+    el.getAnimations({ subtree: true }).filter((a) => a.transitionProperty === "opacity").length;
+  const fades = await live.evaluate(opacityTransitions);
+  assert.ok(fades > 0, "New paragraphs should fade in");
+  const geometry = await live.evaluate((el) => {
+    const items = el.querySelectorAll("p");
+    getSelection().setBaseAndExtent(items[15].firstChild, 0, items[32].firstChild, 10);
+    return [...items].map((p) => p.getBoundingClientRect().top - el.getBoundingClientRect().top);
+  });
+  await push(prefix + "\n\nNext words in français and 中文");
+  const selected = await page.evaluate(() => getSelection().toString());
+  assert.match(selected, /Passage 15[\s\S]+Passage 32/);
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await atEnd(page);
+  await page.waitForTimeout(650);
+  if (process.env.SCREENSHOTS)
+    await page.screenshot({ path: process.env.SCREENSHOTS + "/" + build + "-prose.png" });
+  const trees = [await live.ariaSnapshot()];
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await push(prefix + "\n\nNext words\n\nQuiet paragraph");
+  assert.equal(await live.evaluate(opacityTransitions), 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  for (const text of [
+    prefix + "\n\nNext [link](https://example.org)",
+    "Edited **first** paragraph.\n\nNext plain text",
+    "A [late][ref]\n\n[ref]: https://example.org\n\nNext plain text",
+    "```txt\nfirst\n\nNext plain text",
+    "- item\n\n  nested\n\nNext plain text",
+  ]) {
+    await push(text);
+    trees.push(await live.ariaSnapshot());
+  }
+  await push(prefix + "\n\nLast paragraph\n\nOne more");
+  assert.ok(await live.evaluate(opacityTransitions));
+  await page.evaluate(
+    (text) => window.finish(text),
+    prefix + "\n\nLast paragraph complete\n\nOne more",
+  );
+  await live.waitFor({ state: "detached" });
+  const final = page.locator(".chat-markdown").filter({ hasText: "Last paragraph complete" });
+  await final.waitFor();
+  if (build === "galley") assert.equal(await final.evaluate(opacityTransitions), 0);
+  trees.push(await final.ariaSnapshot());
+  assert.deepEqual(errors, []);
+  console.error(build, { fades });
+  await page.close();
+  return { geometry, selected, trees };
+}
+
 const browser = await launch();
 try {
+  const baseline = await prose(browser, "control");
+  assert.deepEqual(await prose(browser, "galley"), baseline);
   const original = await check(browser, "control");
   const updated = await check(browser, "galley");
   assert.ok(updated.drift <= original.drift + 1);
