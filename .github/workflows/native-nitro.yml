@@ -49,17 +49,28 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cd "$RUNNER_TEMP/t3/apps/mobile-nitro/ios"
+          options=()
           version=$(xcodebuild -version)
           echo "$version"
           if [[ "$version" == "Xcode 26."* ]]; then
+            # Xcode still reads the project and resolves packages. Nitro-generated
+            # callbacks need Swift 6.4's capturing closure support for std::function.
             sed -i '' 's/objectVersion = 110;/objectVersion = 77;/' ReactNitro.xcodeproj/project.pbxproj
             sed -i '' 's/swift-tools-version: 6.4/swift-tools-version: 6.3/' ../.nitro/{app,native/*}/Package.swift
-            patch -d ../.nitro/native/nitro-core/native -p1 < "$GITHUB_WORKSPACE/bench/native/nitro/swift63.patch"
+            pkg="$RUNNER_TEMP/swift.pkg"
+            curl -fsSL --retry 2 https://download.swift.org/swift-6.4.3-release/xcode/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE-osx.pkg -o "$pkg"
+            pkgutil --check-signature "$pkg" > "$RUNNER_TEMP/signature.txt"
+            grep -F 'Developer ID Installer: Swift Open Source (V9AUD2URP3)' "$RUNNER_TEMP/signature.txt"
+            pkgutil --expand-full "$pkg" "$RUNNER_TEMP/swift"
+            swiftc="$RUNNER_TEMP/swift/swift-6.4.3-RELEASE-osx-package.pkg/Payload/usr/bin/swiftc"
+            "$swiftc" -version
+            options=("SWIFT_EXEC=$swiftc" SWIFT_ENABLE_EXPLICIT_MODULES=NO)
           fi
           export GEM_HOME="$RUNNER_TEMP/gems"
           gem install xcodeproj -v 1.27.0 --no-document
           ruby "$GITHUB_WORKSPACE/bench/native/nitro/project.rb"
           xcodebuild test -quiet -project ReactNitro.xcodeproj -scheme ReplyTests -configuration Release \
+            "${options[@]}" \
             -destination 'platform=iOS Simulator,name=iPhone 17' ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
       - name: Build Android release app and instrumentation
         if: runner.os == 'Linux'
