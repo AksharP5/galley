@@ -11,7 +11,7 @@ final class ReplyTests: XCTestCase {
 
     @MainActor
     func testTimelines() async throws {
-        for round in 0..<4 {
+        for round in 0..<10 {
             for port in round.isMultiple(of: 2) ? [9154, 9153] : [9153, 9154] {
                 let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/mobile.html?rows=500"))
                 try await run(url)
