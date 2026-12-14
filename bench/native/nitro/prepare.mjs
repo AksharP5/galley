@@ -1,0 +1,43 @@
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+function replace(path, search, value) {
+  const before = readFileSync(path, "utf8");
+  const after = before.replace(search, value);
+  if (after === before) throw new Error(`Missing ${search} in ${path}`);
+  writeFileSync(path, after);
+}
+
+const testPath = "android/app/src/androidTest/java/com/t3tools/nitrotrial";
+mkdirSync(testPath, { recursive: true });
+for (const [source, target] of [
+  ["../../../src/index.ts", "src/galley.ts"],
+  ["reply.ts", "src/reply.ts"],
+  ["ReplyTests.swift", "ios/ReplyTests.swift"],
+  ["ReplyTest.java", testPath + "/ReplyTest.java"],
+]) {
+  copyFileSync(join(import.meta.dirname, source), target);
+}
+
+replace("src/index.tsx", /void import\("\.\/state\/cloud.ts"\)[^;]+;/, "return;");
+replace("src/App.tsx", / *<(Welcome|ConnectDeviceApproval|WidgetSync)Coordinator \/>\n/g, "");
+replace("src/App.tsx", "component={TabsScreen}", "component={ThreadScreen}");
+appendFileSync("src/App.tsx", '\nimport { ThreadScreen } from "./features/thread/ThreadScreen.tsx";\n');
+const screen = "src/features/thread/ThreadScreen.tsx";
+appendFileSync(screen, '\nimport { route, useReply } from "../../reply.ts";\n');
+replace(screen, "useRoute().params as DetailRoutes[\"Thread\"]", "route");
+replace(screen, "useAtomValue(environmentThreadDetails.timelineVisibleTurnItemsAtom(threadRef))", "useReply()");
+
+appendFileSync("android/app/build.gradle.kts", `
+android {
+  testBuildType = "release"
+  defaultConfig {
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    ndk { abiFilters += "x86_64" }
+  }
+}
+dependencies {
+  androidTestImplementation("androidx.test:runner:1.6.2")
+  androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}
+`);

@@ -1,0 +1,37 @@
+name: T3 React Native
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/native/rn/**'
+      - '.github/workflows/native-rn.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            platform: ios
+          - os: ubuntu-latest
+            platform: android
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Build T3 and run hosted tests on iOS
+        run: npm exec --yes --package=pnpm@12.26.0 -- bash bench/native/rn/run.sh ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'android'
+        with:
+          name: rn-android
+          path: ${{ runner.temp }}/apks/*.apk
+          if-no-files-found: error
+          retention-days: 1

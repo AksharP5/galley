@@ -1,0 +1,70 @@
+name: Native Nitro
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/native/nitro/**'
+      - '.github/workflows/native-nitro.yml'
+permissions:
+  contents: read
+jobs:
+  thread:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Select Xcode
+        if: runner.os == 'macOS'
+        run: |
+          ls -d /Applications/Xcode*.app
+          for app in /Applications/Xcode_27.1.app /Applications/Xcode_27*.app; do
+            if test -d "$app"; then
+              echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+      - name: Prepare the T3 Nitro app
+        run: |
+          git init -q "$RUNNER_TEMP/t3"
+          cd "$RUNNER_TEMP/t3"
+          git fetch --depth 1 https://github.com/pingdotgg/t3code.git 3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
+          git checkout --detach FETCH_HEAD
+          npm exec --yes --package=pnpm@12.26.0 -- pnpm --filter @t3tools/mobile-nitro... install --frozen-lockfile
+          cd apps/mobile-nitro
+          node "$GITHUB_WORKSPACE/bench/native/nitro/prepare.mjs"
+          npm exec --yes --package=pnpm@12.26.0 -- pnpm run prepare:native
+      - name: Check streaming text in the iOS app
+        if: runner.os == 'macOS'
+        run: |
+          cd "$RUNNER_TEMP/t3/apps/mobile-nitro/ios"
+          xcodebuild -version
+          export GEM_HOME="$RUNNER_TEMP/gems"
+          gem install xcodeproj -v 1.27.0 --no-document
+          ruby "$GITHUB_WORKSPACE/bench/native/nitro/project.rb"
+          xcodebuild test -quiet -project ReactNitro.xcodeproj -scheme ReplyTests -configuration Release \
+            -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+      - name: Build Android release app and instrumentation
+        if: runner.os == 'Linux'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          cd "$RUNNER_TEMP/t3/apps/mobile-nitro/android"
+          ./gradlew --no-daemon --max-workers=2 -Pandroid.injected.build.abi=x86_64 :app:assembleRelease :app:assembleReleaseAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: nitro-android-tests
+          path: ${{ runner.temp }}/t3/apps/mobile-nitro/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 1

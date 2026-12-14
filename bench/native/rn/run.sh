@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
+work=$(mktemp -d)
+cd "$work"
+git init -q
+git fetch -q --depth 1 https://github.com/pingdotgg/t3code.git "$revision"
+git checkout -q --detach FETCH_HEAD
+pnpm --filter @t3tools/mobile... --filter @t3tools/scripts... install --frozen-lockfile
+cd apps/mobile
+cp "$here/GalleyThread.tsx" src/
+cp "$here/../../../src/index.ts" src/galley.ts
+node --input-type=module <<'JS'
+import { readFileSync, writeFileSync } from "node:fs";
+const file = "src/Stack.tsx";
+const stack = readFileSync(file, "utf8");
+const home = '"./features/layout/workspace/WorkspaceRootScreen"';
+if (!stack.includes(home)) throw new Error("Home route changed");
+writeFileSync(file, stack.replace(home, '"./GalleyThread"'));
+JS
+export APP_VARIANT=production MOBILE_VERSION_POLICY=appVersion T3CODE_MOBILE_UPDATES_ENABLED=0
+export NODE_ENV=production EXPO_NO_TELEMETRY=1 EXPO_NO_DOTENV=1 EXPO_NO_GIT_STATUS=1
+pnpm exec expo prebuild --no-install --platform "$1"
+if [[ $1 == ios ]]; then
+  cd ios
+  pod install
+  export GEM_HOME="$work/gems"
+  gem install xcodeproj -v 1.27.0 --no-document
+  cp "$here/ThreadTests.swift" .
+  ruby "$here/tests.rb"
+  xcodebuild test -workspace T3Code.xcworkspace -scheme GalleyNative -configuration Release \
+    -destination 'platform=iOS Simulator,name=iPhone 17' -quiet ONLY_ACTIVE_ARCH=YES
+else
+  cd android
+  export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+  mkdir -p app/src/androidTest/java
+  cp "$here/ThreadTest.java" app/src/androidTest/java/
+  cat >> app/build.gradle <<'GRADLE'
+
+android {
+    testBuildType "release"
+    defaultConfig { testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner" }
+}
+dependencies {
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
+}
+GRADLE
+  ./gradlew app:assembleRelease app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64 \
+    --max-workers=2 --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -x lint
+  mkdir -p "$RUNNER_TEMP/apks"
+  cp app/build/outputs/apk/{release,androidTest/release}/*.apk "$RUNNER_TEMP/apks/"
+fi
