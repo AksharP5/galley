@@ -314,7 +314,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   return { prefix: settled, lines: last.lines, parts, linked };
 }
 
-export function createMarkdown(gfm?: Plugins[number]) {
+export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[number]) {
   const plugins = gfm ? [gfm] : [];
   return memo(function Galley({
     content,
