@@ -204,7 +204,11 @@ async function streamingCode(browser, build) {
     await settle(page);
     await code.waitFor();
   };
+  // Replace the first language while its grammar can still be loading.
+  await page.evaluate(() => window.push("```python\nprint('obsolete')"));
+  await page.locator('.chat-markdown-codeblock[data-language="python"]').waitFor();
   await update(text);
+  assert.equal(await code.textContent(), lines.join("\n") + "\n");
   const states = [];
   const snapshot = async () => {
     const state = await code.evaluate((el) => {
