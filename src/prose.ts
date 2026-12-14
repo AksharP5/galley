@@ -1,4 +1,5 @@
 import type { Emphasis, InlineCode, Paragraph, Root, Strong, TableCell, Text } from "mdast";
+import { shift } from "./rows.js";
 import type { Plugins } from "./rows.js";
 
 // Single-line paragraphs can contain plain text, isolated *words* or
@@ -78,10 +79,49 @@ export function documentParser(positions: boolean, plugins: Plugins = []): Plugi
           if (prose) return prose;
         }
         const read = (text: string) => parse(text, file) as Root;
-        return readRows(source, read, plugins.length > 0) ?? read(source);
+        return (
+          readFence(source, read) ?? readRows(source, read, plugins.length > 0) ?? read(source)
+        );
       };
     },
   ];
+}
+
+// An indented fence can belong to a list. Leave its opener, one real
+// line and the rest of the document to remark. Only restore the skipped
+// lines when remark confirms they were inside that exact code block.
+function readFence(source: string, parse: (text: string) => Root) {
+  if (/[\r\0]/.test(source) || source.startsWith("\ufeff")) return;
+  for (const open of source.matchAll(/^( +)(?:```|~~~)[^\n]*/gm)) {
+    const margin = open[1]!;
+    const start = open.index + open[0].length + 1;
+    const body: string[] = [];
+    let lines = 0;
+    let end = start;
+    for (let i = start; i < source.length;) {
+      const next = source.indexOf("\n", i);
+      const line = source.slice(i, next < 0 ? undefined : next);
+      if ((line && !line.startsWith(margin)) || /```|~~~/.test(line)) break;
+      if (line.length > margin.length) {
+        lines = body.length;
+        end = i;
+      }
+      if (next < 0) break;
+      body.push(line.slice(margin.length));
+      i = next + 1;
+    }
+    // Limit the cost of a second parse if this was an ambiguous opener.
+    if (end - start < source.length / 2) continue;
+    const tree = parse(source.slice(0, start) + source.slice(end));
+    const coversStart = (node: Root["children"][number]) => node.position!.end.offset! > start;
+    let block = tree.children.find(coversStart);
+    while (block?.type === "list" || block?.type === "listItem")
+      block = block.children.find(coversStart);
+    if (block?.type !== "code" || block.position?.start.offset !== open.index + margin.length) return;
+    block.value = body.slice(0, lines).join("\n") + "\n" + block.value;
+    shift(tree, end - start, lines, start);
+    return tree;
+  }
 }
 
 // Parse through the second list item or table delimiter with remark first.

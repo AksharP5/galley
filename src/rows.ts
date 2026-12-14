@@ -7,14 +7,15 @@ import type { ExtraProps, Options } from "react-markdown";
 export type Plugins = NonNullable<Options["remarkPlugins"]>;
 
 // Custom renderers read node.position in coordinates of the entire reply.
-export function shift(node: Nodes | MarkdownNodes, offset: number, lines: number) {
+export function shift(node: Nodes | MarkdownNodes, offset: number, lines: number, from = 0) {
   if (node.position) {
     for (const point of [node.position.start, node.position.end]) {
+      if (from && (point.offset ?? 0) < from) continue;
       point.line += lines;
       if (point.offset !== undefined) point.offset += offset;
     }
   }
-  if ("children" in node) for (const child of node.children) shift(child, offset, lines);
+  if ("children" in node) for (const child of node.children) shift(child, offset, lines, from);
 }
 
 interface Group {

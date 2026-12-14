@@ -25,6 +25,8 @@ async function stream({ name, baseline }) {
   if (name === "plain" || name === "gfm-short" || name === "thread") text = "Checking the cache";
   else if (name === "code")
     text = "Review the code.\n\n```ts\n" + "const line = collection.get(key);\n".repeat(1000);
+  else if (name === "steps")
+    text = "1. Create a file.\n2. Add this code.\n\n   ```ts\n" + ("   " + indexed).repeat(1000);
   else if (name === "nested")
     text =
       "Copy this Markdown.\n\n````md\n" +
@@ -75,6 +77,7 @@ async function stream({ name, baseline }) {
     await frame();
     if (name === "code") text += "const key" + i + " = 4;\n";
     else if (name === "nested") text += "For step " + i + ", use `cache.get(key)`.\n";
+    else if (name === "steps") text += "   " + indexed;
     else if (name === "indexed") text += indexed;
     else if (name === "citing") text += ` See [doc${i}].`;
     else if (name === "list") text += "\n" + item(319 + i);
@@ -88,6 +91,7 @@ async function stream({ name, baseline }) {
   await frame();
   if (name === "code") text += "```";
   else if (name === "nested") text += "````";
+  else if (name === "steps") text += "   ```\n\n3. Run it.";
   else if (name === "citations") text += ". See [doc0].";
   else if (name === "indexed") text += "```\n\nRead [a] now.";
   else if (name === "table") text += "\n\nDone.";
@@ -119,6 +123,7 @@ export async function measureMarkdown(page) {
     "list",
     "growing",
     "code",
+    "steps",
     "nested",
     "indexed",
     "citations",

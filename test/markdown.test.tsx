@@ -71,6 +71,24 @@ test("fences keep literal text, highlighter input and original positions", () =>
   }
 });
 
+test("code in a numbered step keeps the source ranges of the list and the next link", () => {
+  const components: Components = {
+    li: ({ node, children }) => <li data-tree={JSON.stringify(node)}>{children}</li>,
+    a: ({ node, href, children }) => (
+      <a href={href} data-line={node?.position?.start.line}>{children}</a>
+    ),
+  };
+  const sample =
+    "1. Add this file.\n\n   ```ts\n" +
+    "   if (cache[0]) {\n     use(cache[0]);\n   }\n\n".repeat(4);
+  for (const ending of ["   ", "   ```\n\n2. Check [the guide](/docs).", "\t```\n\nAfter."]) {
+    const source = sample + ending;
+    expect(renderToStaticMarkup(<Galley components={components}>{source}</Galley>)).toBe(
+      renderToStaticMarkup(<Markdown components={components}>{source}</Markdown>),
+    );
+  }
+});
+
 test("server-rendered code matches react-markdown without separators between lines", () => {
   const text = "Example.\r\n\r\n```html\r\n<div>\r\n  Contents\r\n</div>";
   expect(renderToString(<Galley>{text}</Galley>)).toBe(renderToString(<Markdown>{text}</Markdown>));
