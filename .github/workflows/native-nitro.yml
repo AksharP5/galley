@@ -1,15 +1,16 @@
 name: Native Nitro
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        required: true
+        options: [android, ios]
 permissions:
   contents: read
 jobs:
   thread:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ inputs.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

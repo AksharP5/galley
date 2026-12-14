@@ -1,7 +1,7 @@
 
 extension XCTestCase {
   @MainActor
-  func measureReplies(read: () -> String) async throws {
+  func measureReplies(read: @escaping @MainActor () -> String) async throws {
     let sample = try NSRegularExpression(pattern: #"(Sample [0-9] at [0-9]+\. Checked versions:)((?: v[0-9]{2})+)(?: Done([0-9]+))?"#)
     var previous = ""
     var lines = [String]()
