@@ -1,18 +1,243 @@
+diff --git a/apps/web/src/components/ChatMarkdown.browser.test.tsx b/apps/web/src/components/ChatMarkdown.browser.test.tsx
+index 7a17b58404..f3714aaad6 100644
+--- a/apps/web/src/components/ChatMarkdown.browser.test.tsx
++++ b/apps/web/src/components/ChatMarkdown.browser.test.tsx
+@@ -204,9 +204,11 @@ it("paints the block and the repeated word being read aloud, and clears them on
+   const markdown =
+     "Status amber complete.\n\nStatus cedar complete.\n\n- The cat saw the **cat** nap.\n  - nested cat\n\nThen:\n\n1. The server starts.\n\n   The server stops.\n\n- Check the logs.\n  > Check the docs.\n\nSources:\n\n- See https://github.com/pingdotgg/t3code\n  - Nested child one\n  - More on GitHub\n- > Quoted alpha words.";
+-  await using _screen = await render(
++  const reply = (isStreaming: boolean) => (
+     <div ref={readAloudHighlightRoot("reply")}>
+-      <ChatMarkdown cwd={undefined} text={markdown} />
+-    </div>,
++      <ChatMarkdown cwd={undefined} text={markdown} streamingId="reply" isStreaming={isStreaming} />
++    </div>
+   );
++  await using screen = await render(reply(true));
++  await screen.rerender(reply(false));
+   const reading = readAloudController.start("reply", markdown, {
+     ...DEFAULT_READ_ALOUD_SETTINGS,
 diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/ChatMarkdown.tsx
-index 6b69c1a7..1c36fa0e 100644
+index 6b69c1a7a6..d7fb9187ac 100644
 --- a/apps/web/src/components/ChatMarkdown.tsx
 +++ b/apps/web/src/components/ChatMarkdown.tsx
-@@ -2356,4 +2356,5 @@ function ChatMarkdown({
+@@ -273,5 +273,5 @@ interface ChatMarkdownProps {
+   onTaskListChange?: ((input: { markerOffset: number; checked: boolean }) => void) | undefined;
+   isStreaming?: boolean;
+-  /** Identifies a streaming reply across remounts, so text already shown does not fade in again. */
++  /** Identifies a reply to keep its blocks on completion and avoid replaying the fade on remount. */
+   streamingId?: string | undefined;
+   skills?: ReadonlyArray<ServerProviderSkill>;
+@@ -848,5 +848,5 @@ function useChatMarkdownState(
+   // A template literal marks the key as a string, so the compiler memoizes the maps on its value.
+   // oxlint-disable-next-line typescript/no-unnecessary-template-expression -- the template literal is what lets the React Compiler treat the key as a primitive string, as the comment above says
+-  const fileLinksKey = `${fileLinkSourcesKey(text, cwd, imageBaseDir, isStreaming ? (streamingBlocks ?? splitMarkdownBlocks(text) ?? [text]) : null)}`;
++  const fileLinksKey = `${fileLinkSourcesKey(text, cwd, imageBaseDir, streamingBlocks ?? (isStreaming ? (splitMarkdownBlocks(text) ?? [text]) : null))}`;
+   const { markdownFileLinkMetaByHref, inlineCodeFileLinkMetaByText, fileLinkParentSuffixByPath } =
+     resolveFileLinkSources(fileLinksKey, cwd, imageBaseDir);
+@@ -2321,8 +2321,10 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
+ const MarkdownSource = memo(function MarkdownSource({
+   text,
++  offset,
+   markdown,
+   cache,
+ }: {
+   text: string;
++  offset: number;
+   markdown: WordsHastOptions;
+   /** The text will not change again; streamed text would only fill the cache with prefixes. */
+@@ -2330,9 +2332,9 @@ const MarkdownSource = memo(function MarkdownSource({
+ }) {
+   const render = markdownRenderer(markdown);
+-  const entry = render.parse(text);
++  const entry = render.parse(text, offset);
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Caching during render would make React Compiler rebuild the element when `cache` flips.
+   useEffect(() => {
+-    if (cache) render.remember(text, entry);
+-  }, [render, text, entry, cache]);
++    if (cache) render.remember(entry);
++  }, [render, entry, cache]);
+   const islandState = use(ChatMarkdownRendererContext);
+   return (
+@@ -2356,4 +2358,9 @@ function ChatMarkdown({
  }: ChatMarkdownProps) {
    const { isStreaming, streamingId } = props;
-+  const [liveId] = useState(isStreaming ? streamingId : undefined);
++  // Merging the blocks at completion would clear the reader's selection and reset code wrapping.
++  const [streamedId, setStreamedId] = useState(isStreaming ? streamingId : undefined);
++  const keepBlocks = isStreaming || (streamingId !== undefined && streamedId === streamingId);
++  const nextId = keepBlocks ? streamingId : undefined;
++  if (streamedId !== nextId) setStreamedId(nextId);
    const [textAtMount] = useState(text);
    const [remounted] = useState(
-@@ -2367,5 +2368,6 @@ function ChatMarkdown({
+@@ -2367,5 +2374,5 @@ function ChatMarkdown({
    // the whole message, need the whole text.
    const streamingBlocks =
 -    props.isStreaming === true && !inline && extensions === NO_EXTENSIONS && !props.onTaskListChange
-+    (props.isStreaming === true || (liveId !== undefined && liveId === streamingId)) &&
-+    !inline && extensions === NO_EXTENSIONS && !props.onTaskListChange
++    keepBlocks && !inline && extensions === NO_EXTENSIONS && !props.onTaskListChange
        ? (splitMarkdownBlocks(text) ?? [text])
        : null;
+@@ -2383,4 +2390,19 @@ function ChatMarkdown({
+   });
+   const blocks = streamingBlocks ?? [text];
++  const sources = [];
++  let offset = 0;
++  for (const [index, source] of blocks.entries()) {
++    sources.push(
++      <MarkdownSource
++        key={index}
++        text={source}
++        offset={offset}
++        markdown={markdown}
++        // Every block before the last is finished, so its parse can be reused.
++        cache={!props.isStreaming || index < blocks.length - 1}
++      />,
++    );
++    offset += source.length;
++  }
+
+   return (
+@@ -2398,16 +2420,5 @@ function ChatMarkdown({
+       onCopy={handleCopy}
+     >
+-      <ChatMarkdownRendererContext value={componentState}>
+-        {blocks.map((source, index) => (
+-          <MarkdownSource
+-            // oxlint-disable-next-line react/no-array-index-key -- streamed blocks only change at the end
+-            key={index}
+-            text={source}
+-            markdown={markdown}
+-            // Every block before the last is finished, so its parse can be reused.
+-            cache={!props.isStreaming || index < blocks.length - 1}
+-          />
+-        ))}
+-      </ChatMarkdownRendererContext>
++      <ChatMarkdownRendererContext value={componentState}>{sources}</ChatMarkdownRendererContext>
+       {localMediaPreview ? (
+         <ExpandedImageDialog preview={localMediaPreview} onClose={closeLocalMediaPreview} />
+diff --git a/apps/web/src/components/chat/AssistantSelectionToolbar.tsx b/apps/web/src/components/chat/AssistantSelectionToolbar.tsx
+index b6d46f5f76..a5dec3a0c6 100644
+--- a/apps/web/src/components/chat/AssistantSelectionToolbar.tsx
++++ b/apps/web/src/components/chat/AssistantSelectionToolbar.tsx
+@@ -30,4 +30,5 @@ import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread
+ export function AssistantSelectionToolbar({
+   viewport,
++  isWorking,
+   threadRef,
+   onCite,
+@@ -37,4 +38,5 @@ export function AssistantSelectionToolbar({
+ }: {
+   viewport: HTMLElement | null;
++  isWorking: boolean;
+   threadRef: ScopedThreadRef;
+   onCite?: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+@@ -121,4 +123,9 @@ export function AssistantSelectionToolbar({
+   });
+
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the working row can move the selection without a scroll or selectionchange
++  useEffect(() => {
++    if (!isWorking && toolbarRef.current) actionsRef.current?.selectionChanged();
++  }, [isWorking]);
++
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange and keydown to track text selections in the viewport
+   useEffect(() => {
+diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
+index f9c791833b..b5df33d850 100644
+--- a/apps/web/src/components/chat/MessagesTimeline.tsx
++++ b/apps/web/src/components/chat/MessagesTimeline.tsx
+@@ -1842,4 +1842,5 @@ const ConversationTimeline = memo(function ConversationTimeline({
+             citationThreadRef ? (
+               <AssistantSelectionToolbar
++                isWorking={isWorking}
+                 viewport={timelineViewportElement}
+                 threadRef={citationThreadRef}
+diff --git a/apps/web/src/components/chat/markdownRenderer.test.tsx b/apps/web/src/components/chat/markdownRenderer.test.tsx
+index 627a280080..b47ec2101d 100644
+--- a/apps/web/src/components/chat/markdownRenderer.test.tsx
++++ b/apps/web/src/components/chat/markdownRenderer.test.tsx
+@@ -16,5 +16,5 @@ describe("createMarkdownRenderer", () => {
+   const renderAndRemember = (text: string) => {
+     const entry = renderer.parse(text);
+-    renderer.remember(text, entry);
++    renderer.remember(entry);
+     return renderer.element(entry);
+   };
+diff --git a/apps/web/src/components/chat/markdownRenderer.ts b/apps/web/src/components/chat/markdownRenderer.ts
+index a1eb4fcdcb..3cd3bb90f2 100644
+--- a/apps/web/src/components/chat/markdownRenderer.ts
++++ b/apps/web/src/components/chat/markdownRenderer.ts
+@@ -21,4 +21,5 @@ interface MarkdownRendererOptions {
+ const MAX_CACHED_CHARS = 500_000;
+ interface Rendered {
++  readonly key: string;
+   readonly tree: Root;
+   element?: ReactElement;
+@@ -70,6 +71,7 @@ export function createMarkdownRenderer({
+   };
+
+-  const parse = (text: string): Rendered => {
+-    const key = keyPrefix + text;
++  const parse = (text: string, offset = 0): Rendered => {
++    // Read Aloud addresses the entire reply, even when this tree covers just one block.
++    const key = keyPrefix + offset + "\u0000" + text;
+     const cached = rendered.get(key);
+     if (cached !== undefined) {
+@@ -80,7 +82,7 @@ export function createMarkdownRenderer({
+     }
+     const tree = wordsHast(text, markdown);
+-    addSpeechOffsets(tree);
++    addSpeechOffsets(tree, offset);
+     prepare(tree);
+-    return { tree };
++    return { key, tree };
+   };
+
+@@ -98,7 +100,6 @@ export function createMarkdownRenderer({
+         passNode: true,
+       })),
+-    remember(text: string, entry: Rendered) {
+-      const key = keyPrefix + text;
+-      if (!rendered.has(key)) remember(key, entry);
++    remember(entry: Rendered) {
++      if (!rendered.has(entry.key)) remember(entry.key, entry);
+     },
+   };
+diff --git a/apps/web/src/speech/rehypeSpeechOffsets.ts b/apps/web/src/speech/rehypeSpeechOffsets.ts
+index a0629da6bc..f2fc257174 100644
+--- a/apps/web/src/speech/rehypeSpeechOffsets.ts
++++ b/apps/web/src/speech/rehypeSpeechOffsets.ts
+@@ -6,15 +6,30 @@ const SPEECH_BLOCK_TAGS = new Set(["p", "li", "h1", "h2", "h3", "h4", "h5", "h6"
+ /** Tags block elements with their markdown range so read aloud can find the block it reads. */
+ export function rehypeSpeechOffsets() {
+-  const visit = (node: Root | RootContent) => {
+-    if (node.type === "element" && SPEECH_BLOCK_TAGS.has(node.tagName)) tag(node);
+-    if ("children" in node) node.children.forEach(visit);
++  const visit = (node: Root | RootContent, offset: number) => {
++    if (node.type === "element") {
++      if (SPEECH_BLOCK_TAGS.has(node.tagName)) tag(node, offset);
++      const { properties } = node;
++      if (
++        offset &&
++        typeof properties.dataMathStart === "number" &&
++        typeof properties.dataMathEnd === "number"
++      ) {
++        properties.dataMathStart += offset;
++        properties.dataMathEnd += offset;
++      }
++    }
++    if ("children" in node) for (const child of node.children) visit(child, offset);
+   };
+   return visit;
+ }
+
+-function tag(node: Element) {
++function tag(node: Element, offset: number) {
+   const start = node.position?.start.offset;
+   const end = node.position?.end.offset;
+   if (start !== undefined && end !== undefined)
+-    node.properties = { ...node.properties, dataSpeechStart: start, dataSpeechEnd: end };
++    node.properties = {
++      ...node.properties,
++      dataSpeechStart: offset + start,
++      dataSpeechEnd: offset + end,
++    };
+ }

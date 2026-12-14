@@ -124,6 +124,9 @@ async function start() {
     USERPROFILE: home,
     PATH: process.env.PATH,
     LANG: "C.UTF-8",
+    // A fresh HOME can make PATH shims download tools during provider discovery.
+    MISE_AUTO_INSTALL: "false",
+    MISE_OFFLINE: "true",
     T3CODE_ENVIRONMENT_LABEL: "Local",
     T3CODE_ENVIRONMENT_MACHINE_KIND: "laptop",
     T3CODE_DEV_SEED: "0",
@@ -291,10 +294,26 @@ async function measure(app, build) {
         (await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]),
       );
     const url = await app.pairing();
+    const shortOnly = process.argv.includes("--short");
+    if (shortOnly) {
+      // Playwright polls from another process. Sample the first visible row
+      // inside the page as well to separate rendering from the polling delay.
+      await page.addInitScript(() => {
+        function sample() {
+          const row = document.querySelector("[data-sidebar-row]");
+          if (!row?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+            requestAnimationFrame(sample);
+            return;
+          }
+          window.sidebarFrame = Math.round(performance.now());
+        }
+        requestAnimationFrame(sample);
+      });
+    }
     await page.goto(url);
     await page.waitForSelector("[data-sidebar-row]");
     const ready = Math.round(await page.evaluate(() => performance.now()));
-    for (const name of ["short", "code", "prose"]) {
+    for (const name of shortOnly ? ["short"] : ["short", "code", "prose"]) {
       const row = page.locator('[data-sidebar-row$=":' + app.ids[name] + '"]').first();
       await row.click();
       await page.getByText("The cache module is ready for review.", { exact: true }).waitFor();
@@ -332,41 +351,55 @@ async function measure(app, build) {
         assert.match(await final.textContent(), /Verified entry 100\./);
       }
       assert.deepEqual(errors, []);
-      // Align the longer idle window to the same point in replay, even when
+      const delivery = {
+        build,
+        name,
+        ready: name === "short" ? ready : undefined,
+        sendToEnd: result.elapsed,
+        provider: sent.at(-1) - sent[0],
+        end: result.end - sent.at(-1),
+        maxGap: Math.max(...result.frames),
+        task: Math.round((after.TaskDuration - before.TaskDuration) * 1000),
+      };
+      if (shortOnly) {
+        const sidebarFrame = await page.evaluate(() => window.sidebarFrame);
+        assert.ok(sidebarFrame);
+        console.log(JSON.stringify({ ...delivery, sidebarFrame }));
+        return;
+      }
+      // Use the same point in replay for each aligned idle window, even when
       // one build spends an extra second scrolling the final reply into view.
       const longIdle = process.argv.includes("--idle");
-      if (longIdle) {
+      const aligned = process.argv.includes("--aligned");
+      if (longIdle || aligned) {
         const remaining = sent.at(-1) + 3000 - Date.now();
         assert.ok(remaining > 0, "Reply missed the start of the idle window");
         await wait(remaining);
       } else {
         await wait(500);
       }
-      await cdp.send("HeapProfiler.collectGarbage");
+      // Keep deliberate collection out of the aligned idle period and its lead-in.
+      if (!aligned) await cdp.send("HeapProfiler.collectGarbage");
       const idle = await metrics();
       await wait(longIdle ? 15000 : 3000);
       const rest = await metrics();
+      if (aligned) await cdp.send("HeapProfiler.collectGarbage");
+      const retained = aligned ? await metrics() : idle;
       const quantile = (values) => values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
       const lag = result.tails.map(([index, time]) => time - sent[index]);
       console.log(
         JSON.stringify({
-          build,
-          name,
-          ready: name === "short" ? ready : undefined,
-          sendToEnd: result.elapsed,
-          provider: sent.at(-1) - sent[0],
-          end: result.end - sent.at(-1),
+          ...delivery,
+          ...(aligned && { idleStart: 3000, idleLength: longIdle ? 15000 : 3000 }),
           first: result.first - sent[0],
           highlight: result.highlighted ? result.highlighted - sent[0] : undefined,
           observed: lag.length,
           p95: quantile(lag),
-          maxGap: Math.max(...result.frames),
           stalls: result.frames.filter((x) => x > 34).length,
-          task: Math.round((after.TaskDuration - before.TaskDuration) * 1000),
           idle: Math.round((rest.TaskDuration - idle.TaskDuration) * 10000) / 10,
           idleLayouts: rest.LayoutCount - idle.LayoutCount,
           idleScript: Math.round((rest.ScriptDuration - idle.ScriptDuration) * 10000) / 10,
-          heap: Math.round((idle.JSHeapUsedSize / 1048576) * 10) / 10,
+          heap: Math.round((retained.JSHeapUsedSize / 1048576) * 10) / 10,
         }),
       );
     }
@@ -376,7 +409,7 @@ async function measure(app, build) {
 }
 
 const demo = process.argv.includes("--demo");
-const build = process.argv.slice(2).find((value) => value !== "--demo") ?? "galley";
+const build = process.argv.slice(2).find((value) => !value.startsWith("--")) ?? "galley";
 assert.ok(["stock", "host", "galley"].includes(build));
 const dist = join(root, "apps/web/dist");
 const variant = join(root, ".galley-builds", build);

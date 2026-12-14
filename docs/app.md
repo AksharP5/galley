@@ -2,7 +2,50 @@
 
 The [demo](#try-the-app) runs the T3 composer, local server, WebSocket, SQLite store, timeline and Markdown renderer. T3’s replay agent supplies a generated reply at the same pace in every build. No live model, account or personal chat history is needed.
 
-## What changes for the reader
+## Current demo
+
+[The build](../bench/t3/build.sh) pins [T3 Code ef54fc1](https://github.com/pingdotgg/t3code/tree/ef54fc1eb74a254b4848f036019590868679d0ba). I also checked patch compatibility through [2682179](https://github.com/pingdotgg/t3code/commit/2682179a40398d9bd0c04ded6dfd21063a6a4911). That revision includes a desktop reconnection fix after sleep. All timings below use the specified pins. The [timeline and mobile fixtures](t3.md) use their own pin.
+
+**Stock** is the original app. **Host** applies the standalone T3 fixes. **Galley** uses the same fixes with the [React adapter](../bench/t3/galley.patch) for groups of blocks and lines. Both integrations now carry the [selection fix](https://github.com/pingdotgg/t3code/pull/55447). The earlier demo kept blocks mounted but restarted Read Aloud positions at zero in every block. Each block now gets its offset in the full reply, including any blank lines and earlier code. The cache distinguishes identical text at different positions.
+
+In the Galley production build, I disabled wrapping on a TypeScript fence and selected 48 characters in paragraph two while the answer streamed. After completion the selection remained, the code stayed unwrapped and Cite added the passage to the composer. The first list item after the code carried its original start offset of 276. The patched web app also passed [211 upstream tests](../bench/t3/test.sh), including Read Aloud on a streamed reply.
+
+### Measurements on ef54fc1
+
+Each cell shows both measurements in run order. These are the [samples marked `aligned`](../bench/t3/app.jsonl). The builds ran in stock, host, Galley order and then in reverse on a shared Linux desktop with an Intel Core i5-14400F, 32 GiB RAM and Chromium 155.0.8059.84. Two runs per build can show large differences but cannot establish a reliable ranking for startup or small replies.
+
+| What we measured | Stock T3 | Host | Galley |
+| --- | ---: | ---: | ---: |
+| Send to finished prose (ms) | 2,948 / 2,949 | 2,747 / 2,818 | 2,781 / 2,740 |
+| Main-thread work during prose (ms) | 790 / 793 | 705 / 892 | 567 / 553 |
+| Longest frame gap during prose (ms) | 76 / 75 | 72 / 75 | 53 / 58 |
+| Send to finished code (ms) | 3,769 / 3,812 | 2,498 / 2,554 | 2,515 / 2,532 |
+| Main-thread work during code (ms) | 901 / 999 | 680 / 756 | 735 / 747 |
+| Longest frame gap during code (ms) | 216 / 256 | 124 / 127 | 134 / 115 |
+| Send to finished short reply (ms) | 607 / 730 | 613 / 625 | 629 / 650 |
+| Pairing page to sidebar (ms) | 1,082 / 1,146 | 1,025 / 1,072 | 1,148 / 1,185 |
+| Retained JS heap after code (MiB) | 49.8 / 50.9 | 50.6 / 50.5 | 50.7 / 50.8 |
+| Work in 3 s idle after code (ms) | 2.6 / 3.4 | 2.8 / 2.8 | 2.9 / 2.7 |
+
+Galley used less main-thread time for long prose in both runs. The smaller fixes delivered essentially the same code turnaround and finished short replies sooner. Playwright reported the sidebar last for Galley both times. The [follow-up measurements](#startup-and-short-replies) separate browser rendering time from polling delay. The idle windows started three seconds after the final provider chunk. None of the 18 windows recorded a layout. After prose, three windows saw over 40 ms of work with under 1 ms in script. These samples cannot explain the earlier idle outlier.
+
+In a separate Chromium trace of the Galley code reply, inserting the highlighted fence took 20 ms to parse HTML, 87 ms to update styles and 17 ms for layout. The longest frame gap was 115 ms. These durations can cross frame boundaries. The expensive step was styling the highlighted tokens when all 980 lines arrived together.
+
+In a separate experiment on that rendered reply, combining neighboring tokens of the same color reduced the span count from 10,781 to 9,801. The median time for styles and layout across six insertions fell from 93 to 85 ms. Replacing inline colors with CSS classes took 90 ms. Those timings exclude the work of combining tokens and generating classes. Neither experiment is in the adapter.
+
+### Startup and short replies
+
+Four more launches per build measured the sidebar inside the page. Playwright reported it 102 to 123 ms later than the first visible frame. The [samples marked `short`](../bench/t3/app.jsonl) did not reproduce a consistent slowdown. Galley still had the slowest individual short reply.
+
+| Median in ms (range) | Stock T3 | Host | Galley |
+| --- | ---: | ---: | ---: |
+| First visible sidebar frame | 897.5 (860–922) | 910.5 (876–1,123) | 898.5 (885–907) |
+| Send to finished short reply | 610.5 (600–627) | 610.5 (604–630) | 610 (602–656) |
+| Main-thread work during short reply | 142 (140–177) | 143.5 (134–152) | 140 (133–188) |
+
+Following [T3’s startup check](https://github.com/pingdotgg/t3code/blob/ef54fc1eb74a254b4848f036019590868679d0ba/apps/web/scripts/verify-eager-chunks.ts#L60) from `src/main.tsx`, all three production manifests had 21 static JavaScript chunks totaling 5,929,548 bytes. The Markdown chunk loads separately. The initial stylesheet grew from 598,006 bytes stock to 598,204 for host and 598,548 for Galley. These are uncompressed file sizes.
+
+## Earlier comparison on T3 Code 6829b65
 
 The table shows medians of four runs per build from the [full-app samples](../bench/t3/app.jsonl) marked `final`. Lower is better. “Host” is the smaller T3 fix without the Galley package. “Galley” includes the shared T3 fixes.
 
@@ -34,6 +77,7 @@ bun run build
 export T3=$(mktemp -d)
 export CHROMIUM=/usr/bin/chromium
 bash bench/t3/build.sh --app
+bash bench/t3/test.sh
 node bench/t3/app.mjs galley --demo
 ```
 
@@ -41,7 +85,21 @@ Open the one-time local pairing URL printed in the terminal. Choose the code, pr
 
 ## Reproduce the measurements
 
-After building, stop the interactive demo and run the following from Galley in the same shell.
+For the current demo, stop the interactive process and use the same shell. The `--aligned` option measures three seconds of idle work starting three seconds after the final provider chunk. It forces garbage collection only after the idle measurement, then samples retained heap. This avoids moving the measurement window when one renderer finishes earlier.
+
+```sh
+for build in stock host galley galley host stock; do
+  node bench/t3/app.mjs "$build" --aligned
+done > aligned.jsonl
+
+for build in stock host galley galley host stock host galley stock stock galley host; do
+  node bench/t3/app.mjs "$build" --short
+done > short.jsonl
+```
+
+The `--short` run records the first animation frame where Chromium reports a visible sidebar row (`sidebarFrame`) alongside the time Playwright reports the row (`ready`). It sends the same short reply and skips the two long replies and idle measurements. The harness disables automatic mise downloads in the disposable profile. That change followed the `aligned` measurements, when provider discovery sometimes downloaded tools into a fresh home directory.
+
+To repeat the samples marked `final` and `idle15`, build [Galley f146e26](https://github.com/AksharP5/galley/tree/f146e2610221b10173ae558284e5d1f70a2faa91) with its [T3 Code 6829b65](https://github.com/pingdotgg/t3code/tree/6829b65dc283ab4ff9ae8b6c9408a07840d0b5f8) pin and run these commands there.
 
 ```sh
 for round in 1 2; do
@@ -55,17 +113,15 @@ for build in stock galley galley stock; do
 done > idle.jsonl
 ```
 
-The [build](../bench/t3/build.sh) pins [T3 Code 6829b65](https://github.com/pingdotgg/t3code/tree/6829b65dc283ab4ff9ae8b6c9408a07840d0b5f8). The web chat components and server streaming filter were unchanged when checked against [8cb9a58](https://github.com/pingdotgg/t3code/tree/8cb9a589864fdf61bf2715057614fac74b9ecc0e). The patches also applied cleanly at [8b56fc1](https://github.com/pingdotgg/t3code/commit/8b56fc1097692d8d358b51b173efa2c94832a641), which avoids recalculating fork support for every text update. The times above predate that change. The native clients have changed since the [separate mobile runs](t3.md#native-clients).
-
-- All three use production web builds and the T3 server from source. Source maps and the release license manifest are omitted for these private tests. Do not distribute these builds.
-- Stock uses the original renderer. Host and Galley share the scroll, tokenizer and grammar patches. Host retains completed blocks and isolates individual lines with CSS. Galley uses its [React adapter](../bench/t3/galley.patch) for groups of blocks and lines, with T3’s own parser and interactive elements. Both require host changes. The package alone does not change T3.
+- All three variants use production web builds and the T3 server from source. Source maps and the release license manifest are omitted for these private tests. Do not distribute these builds.
+- Host and Galley share the scroll, tokenizer and grammar patches. Host isolates individual lines with CSS. Galley keeps T3’s own parser and interactive elements. Both require host changes. The package alone does not change T3.
 - The [runner](../bench/t3/app.mjs) creates a fresh local project, database, browser and three seeded threads for each launch. It disables external providers, preserves replay frame boundaries and timestamps each dispatch. Each launch sends short, code and prose prompts in that order at 24 ms per key with a 300 ms pause before Enter.
 - The short answer has seven chunks at 70 ms intervals. Code starts with 900 lines, adds 80 more and closes the fence. Prose begins with 260 formatted paragraphs and adds 100 entries. Both long cases use 25 ms intervals. Each finishes with the same heading.
-- The machine had eight AMD EPYC vCPUs and 16 GiB RAM, Debian 13, Chromium 154.0.8037.57 and a 1240 × 780 viewport. The comparison excludes live inference, WAN latency, the desktop shell and physical displays. Four repetitions per build can reveal a large difference. A few milliseconds are inconclusive.
+- The earlier comparison machine had eight AMD EPYC vCPUs and 16 GiB RAM, Debian 13, Chromium 154.0.8037.57 and a 1240 × 780 viewport. The comparison excludes live inference, WAN latency, the desktop shell and physical displays. Four repetitions per build can reveal a large difference. A few milliseconds are inconclusive.
 
 ## What the samples mean
 
-`sendToEnd` starts at Enter and stops on the first animation frame that sees a completed answer with the final heading visible above the composer, the timeline within one pixel of the bottom and, for code, highlighted text already visible. The runner compares all 980 lines with the source, checks the short answer, counts the 260 bold labels and verifies the last prose entry. Page errors fail the run. The measurements describe the DOM at frame callbacks, before display scanout.
+`sendToEnd` starts at Enter and stops on the first animation frame that sees a completed answer with the final heading visible above the composer, the timeline within one pixel of the bottom and, for code, highlighted text already visible. The runner compares all 980 lines with the source, checks the short answer, counts the 260 bold labels and verifies the last prose entry. Page errors fail the run. The measurements describe the DOM at frame callbacks, before display scanout. The timer covers the visible answer. T3’s sidebar can still show “Working” while it catches up.
 
 `provider` is the time between first and last chunks. `first` and `highlight` start at the first chunk. `end` starts at the last chunk. The prose counter appeared in about five distinct updates per run. Their median within-run `p95` went from 176 ms to 144 ms. This excludes skipped counters and cannot describe every token. `maxGap` is the longest time between frame callbacks, including the first wait. `stalls` counts gaps over 34 ms.
 
@@ -77,7 +133,7 @@ The [initial grammar patch](https://github.com/AksharP5/galley/blob/f91cb3f3e44d
 
 The current adapter shows plain text immediately and lets React defer applying color. A fence that first appears complete skips the incremental line renderer. An active selection keeps the plain code in place until the selection clears. This preserves access to the text at the cost of seeing color later. The 85 ms median longest gap still exceeds a 60 Hz frame budget.
 
-## Idle work
+## Earlier idle measurements on 6829b65
 
 The default three-second window starts earlier for the faster build. Galley measured 35.1 versus 31.5 ms for short replies, 33.3 versus 26.5 ms after code, and 32.2 versus 29.4 ms after prose. The standalone fixes also raised the code reading to 32.9 ms.
 

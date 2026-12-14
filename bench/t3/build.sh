@@ -3,7 +3,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 revision=3ee43adbec7ac14208fb6e6facaf86e9ed4d4dbb
 if [[ ${1:-} == --app ]]; then
-  revision=6829b65dc283ab4ff9ae8b6c9408a07840d0b5f8
+  revision=ef54fc1eb74a254b4848f036019590868679d0ba
 fi
 : "${T3:?Set T3 to a new empty directory}"
 cd "$T3"
@@ -11,15 +11,16 @@ cd "$T3"
 git init -q
 git fetch -q --depth 1 https://github.com/pingdotgg/t3code.git "$revision"
 git checkout -q --detach FETCH_HEAD
+# Use local Chromium and omit the release license manifest in both test builds.
+git apply "$here/fixture.patch"
 if [[ ${1:-} == --app ]]; then
   pnpm --filter @t3tools/web... --filter t3... --filter @t3tools/scripts... install --frozen-lockfile
-  # Keep the release license manifest out of all three local benchmark builds.
-  sed -i 's/^      builtDev$/      true/' apps/web/vite.config.ts
+  export GALLEY_FIXTURE=0
 else
   pnpm --filter @t3tools/web... install --frozen-lockfile --ignore-scripts
   cp "$here/fixture.tsx" apps/web/src/
   cp "$here/fixture.html" apps/web/
-  git apply "$here/fixture.patch"
+  export GALLEY_FIXTURE=1
 fi
 export T3CODE_WEB_SOURCEMAP=0
 build() {
@@ -52,10 +53,10 @@ if [[ -n ${PRIOR:-} ]]; then
   fi
   git apply -R "${patches[@]}"
 fi
-git apply "$here"/{code,follow,highlight}.patch
-git apply "$here"/{keep,host}.patch
+git apply "$here"/{code,follow,highlight,keep}.patch
+git apply "$here/host.patch"
 build host
-git apply -R "$here"/{keep,host}.patch
+git apply -R "$here/host.patch"
 copy_package "$here/../.."
 git apply "$here/galley.patch"
 build galley

@@ -1,5 +1,5 @@
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
-index 4ebff834..66d04748 100644
+index 4ebff834..192b61c5 100644
 --- a/apps/web/vite.config.ts
 +++ b/apps/web/vite.config.ts
 @@ -160,5 +160,5 @@ const browserTestProject = {
@@ -20,6 +20,6 @@ index 4ebff834..66d04748 100644
        ...(builtDev ? { watch: { exclude: rolldownWatchExclude } } : {}),
        rolldownOptions: {
 -        input: ["index.html", "epub-preview.html"],
-+        input: ["fixture.html"],
++        input: process.env.GALLEY_FIXTURE === "1" ? ["fixture.html"] : ["index.html", "epub-preview.html"],
          output: {
            // PDF.js resolves decoder modules and ICC data relative to wasmUrl.

@@ -2,8 +2,8 @@
 
 The patches under `t3` and `opencode` include context from the respective upstream projects. Both use the MIT license.
 
-- [T3 Code](https://github.com/pingdotgg/t3code/blob/6829b65dc283ab4ff9ae8b6c9408a07840d0b5f8/LICENSE) · Copyright (c) 2026 T3 Tools Inc.
-- [OpenCode](https://github.com/anomalyco/opencode/blob/27c5682eff5a840fbae01314fab10109c64f0d06/LICENSE) · Copyright (c) 2025 opencode
+- [T3 Code](https://github.com/pingdotgg/t3code/blob/ef54fc1eb74a254b4848f036019590868679d0ba/LICENSE) · Copyright (c) 2026 T3 Tools Inc.
+- [OpenCode](https://github.com/anomalyco/opencode/blob/3bd0a5fad1d1002a62a35553326043fcb19b8692/LICENSE) · Copyright (c) 2025 opencode
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
