@@ -311,6 +311,34 @@ try {
   });
   assert.deepEqual(selectedRow, ["index.ts", true]);
 
+  // Direct pipe tables keep focus and selection even when a later row falls back to remark.
+  const pipeRow = await page.evaluate(() => {
+    const source = "Files\n\n| Path | Status |\n| --- | ---: |\n| index.ts | **done** |\n| view.ts | check |";
+    window.gfm(source);
+    const button = document.querySelector("td button");
+    button.focus();
+    const selection = getSelection();
+    selection.selectAllChildren(document.querySelector("td"));
+    window.gfm(source + "\n| app.ts | busy |");
+    window.gfm(source + "\n| app.ts | busy |\n| a\\|b.ts | ok |");
+    return [selection.toString(), button === document.activeElement];
+  });
+  assert.deepEqual(pipeRow, ["index.ts", true]);
+
+  // Local options (urlTransform, disallowedElements, skipHtml) keep settled sections mounted.
+  const filtered = await page.evaluate(() => {
+    const first = "Open **first** at [app](t3://thread/1) and ![skip](/x.png) <b>raw</b>.";
+    window.filtered(first + "\n\nNext", false);
+    const button = document.querySelector("button");
+    button.focus();
+    window.filtered(first + "\n\nNext update", false);
+    const got = document.querySelector("main").innerHTML;
+    const focused = button === document.activeElement;
+    window.filtered(first + "\n\nNext update", true);
+    return { same: got === document.querySelector("main").innerHTML, focused };
+  });
+  assert.deepEqual(filtered, { same: true, focused: true });
+
   const fence = await page.evaluate(() => {
     const opening = "See [the diff](/diff).\r\n\r\n- Review\r\n- Apply\r\n\r\n```ts\r\n";
     const first = "const value = cache.get(id);\r\n";

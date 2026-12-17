@@ -2,9 +2,12 @@
 
 import type { Element, Root } from "hast";
 import type { Nodes as MarkdownNodes, Root as MarkdownRoot } from "mdast";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import Markdown from "react-markdown";
-import type { Options } from "react-markdown";
+import type { Options, UrlTransform } from "react-markdown";
+import { extractSimpleDefs, findClosingFence, renderDirect } from "./direct.js";
+import type { DirectOptions, DirectRowCache } from "./direct.js";
 import { CodeBlock, Paragraph } from "./elements.js";
 import { createGroups } from "./groups.js";
 import { documentParser, gfmSyntax } from "./prose.js";
@@ -15,24 +18,15 @@ export type GalleyProps = Omit<Options, "children"> & {
   streaming?: boolean | undefined;
 } & ({ content: string; children?: never } | { children?: Options["children"]; content?: never });
 
-function sectionTree(offset: number, lines: number, separate = false) {
+function sectionTree(offset: number, lines: number, wrap = false, separate = false) {
   return () => (root: Root) => {
     if (offset || lines) shift(root, offset, lines);
-    wrapRows(root);
+    if (wrap) wrapRows(root);
     if (separate && root.children.length) root.children.unshift({ type: "text", value: "\n" });
   };
 }
 
 const fence = /^(`{3,}(?![^`\n]*`)|~{3,})/;
-const closer = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-
-function closingFence(body: string, marker: string) {
-  if (!body.includes(marker)) return;
-  // A longer example can contain a complete shorter fence as literal text.
-  for (const match of body.matchAll(/(?:^|\r?\n) {0,3}(`{3,}|~{3,})[ \t]*(?=\r?\n|$)/g)) {
-    if (match[1]!.startsWith(marker)) return match;
-  }
-}
 
 // A flush-left fence has no indentation to strip. Parse its info string normally,
 // then supply literal code as text, never as Markdown or HTML.
@@ -43,8 +37,8 @@ function literalCode(text: string, needsPosition: boolean) {
   if (first < 0 || /\0|\r(?!\n)/.test(text)) return;
   const header = text.slice(0, first + 1);
   const body = text.slice(header.length);
-  const close = closingFence(body, marker);
-  const end = close ? header.length + close.index + close[0].length : text.length;
+  const close = findClosingFence(body, marker);
+  const end = close ? header.length + close.end : text.length;
   if (end < text.length && /[^\r\n]/.test(text.slice(end))) return;
   const value = close
     ? body.slice(0, close.index)
@@ -73,7 +67,9 @@ interface Section {
   text: string;
   offset: number;
   lines: number;
+  settled?: boolean;
   linked?: Options;
+  definitions?: ReadonlyMap<string, string>;
 }
 
 interface Definition {
@@ -84,6 +80,7 @@ interface Definition {
 
 interface References {
   definitions?: Definition[] | undefined;
+  simple?: ReadonlyMap<string, string> | undefined;
 }
 
 interface Resolved {
@@ -136,7 +133,7 @@ function withDefinitions(part: Section, labels: Definition[], plugins: Plugins):
   return {
     children: prefix + part.text,
     remarkPlugins: plugins,
-    rehypePlugins: [sectionTree(part.offset - prefix.length, part.lines - lines, true)],
+    rehypePlugins: [sectionTree(part.offset - prefix.length, part.lines - lines, true, true)],
   };
 }
 
@@ -148,12 +145,11 @@ function resolveLinks(
   plugins: Plugins,
   history?: History,
 ): Resolved {
+  const footnotes = plugins.length > 0 && text.includes("[^");
   // An ordinary reference cannot change an earlier link. New definitions
   // and footnotes can change what came before, including the footer.
   const references: References =
-    history?.references &&
-    !text.includes("]:", history.prefix.length) &&
-    !(plugins.length && text.includes("[^"))
+    history?.references && !text.includes("]:", history.prefix.length) && !footnotes
       ? history.references
       : {};
   if (history && references.definitions) {
@@ -161,9 +157,21 @@ function resolveLinks(
       const part = parts[i]!;
       if (part.text.includes("[") && !literalCode(part.text, false)) {
         part.linked = withDefinitions(part, references.definitions, plugins);
+        if (references.simple) part.definitions = references.simple;
       }
     }
     return { parts, references };
+  }
+  // When a single initial section starts with simple `[id]: /url` definitions and
+  // has no later definitions or footnotes, record them so prose renders directly.
+  if (!footnotes && parts.length === 1 && parts[0]!.text.startsWith("[")) {
+    const first = parts[0]!;
+    const extracted = extractSimpleDefs(first.text);
+    if (extracted && !first.text.includes("]:", extracted.bodyOffset)) {
+      references.definitions = extracted.entries;
+      references.simple = extracted.defs;
+      return { parts, references };
+    }
   }
   // Retaining parts inside a plugin would keep every earlier parse alive.
   let source = "";
@@ -181,7 +189,7 @@ function resolveLinks(
     }
     return span;
   });
-  const footnotes = plugins.length > 0 && source.includes("[^");
+  const hasFootnotes = plugins.length > 0 && source.includes("[^");
   let blocks: Root["children"][] | undefined;
   const reuse: Plugins[number] = function () {
     if (blocks) {
@@ -189,7 +197,7 @@ function resolveLinks(
       return;
     }
     return (tree: MarkdownRoot) => {
-      if (!footnotes) references.definitions ??= readDefinitions(tree, source);
+      if (!hasFootnotes) references.definitions ??= readDefinitions(tree, source);
       // Shift positions before GFM moves footnote text to the end.
       let i = 0;
       for (const node of tree.children) {
@@ -205,7 +213,7 @@ function resolveLinks(
     // its unpositioned footnote footer at the very end of the document.
     const groups: Root["children"][] = [];
     let start = children.length;
-    if (footnotes) {
+    if (hasFootnotes) {
       while (start && !children[start - 1]!.position) start--;
       groups[spans.length] = children.slice(start);
     }
@@ -237,7 +245,7 @@ function resolveLinks(
   return {
     references,
     parts: parts.map((part, i) => (spans[i]!.linked ? { ...part, linked: options(i) } : part)),
-    footer: footnotes
+    footer: hasFootnotes
       ? { text: "", offset: 0, lines: 0, linked: options(spans.length) }
       : undefined,
   };
@@ -259,10 +267,43 @@ function sameComponents(a: Options["components"], b: Options["components"]) {
   );
 }
 
-function useRenderer(plugins: Plugins, components: Options["components"]) {
-  // Existing row elements can only be reused with the same component mappings.
+function sameList(
+  a: ReadonlyArray<string> | null | undefined,
+  b: ReadonlyArray<string> | null | undefined,
+) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((item, i) => item === b[i]);
+}
+
+interface LocalOptions {
+  readonly components: Options["components"];
+  readonly urlTransform: UrlTransform | null | undefined;
+  readonly skipHtml: boolean;
+  readonly allowedElements: ReadonlyArray<string> | null | undefined;
+  readonly disallowedElements: ReadonlyArray<string> | null | undefined;
+  readonly unwrapDisallowed: boolean;
+}
+
+function useRenderer(
+  plugins: Plugins,
+  local: LocalOptions,
+  rowCache: { current: DirectRowCache | undefined },
+) {
+  const { components, urlTransform, skipHtml, allowedElements, disallowedElements, unwrapDisallowed } =
+    local;
+  // Existing row elements can only be reused with the same component mappings and options.
   return useMemo(() => {
-    const customCode = Boolean(components?.pre || components?.code);
+    const allowed = allowedElements ? new Set(allowedElements) : undefined;
+    const disallowed = disallowedElements ? new Set(disallowedElements) : undefined;
+    const isAllowed = (tag: string) =>
+      allowed ? allowed.has(tag) : disallowed ? !disallowed.has(tag) : true;
+    const hasCustom = (tag: string) =>
+      Boolean(components && Object.hasOwn(components, tag) && (components as Record<string, unknown>)[tag] !== undefined);
+    const customCode = hasCustom("pre") || hasCustom("code");
+    const wrapP = !hasCustom("p") && isAllowed("p");
+    const wrapPre = !customCode && isAllowed("pre") && isAllowed("code");
+    const canWrapRows = !allowed && !disallowed;
     // A host can inspect or clone its JSX children and attach refs. Only
     // manage the text of native paragraphs and code outside those subtrees.
     function prepare(parent: Root | Element) {
@@ -270,8 +311,8 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
         const child = parent.children[i]!;
         if (child.type !== "element") continue;
         const tag = child.tagName;
-        if (components && Object.hasOwn(components, tag)) continue;
-        if (tag === "p" || (tag === "pre" && !customCode)) {
+        if (hasCustom(tag)) continue;
+        if ((tag === "p" && wrapP) || (tag === "pre" && wrapPre)) {
           parent.children[i] = { ...child, tagName: "galley-" + tag };
         } else if (/^(?:blockquote|li|(?:galley-)?[ou]l|section)$/.test(tag)) {
           const container = { ...child, children: child.children.slice() };
@@ -281,13 +322,48 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
       }
     }
     const prepareTree = () => prepare;
+    const liveAllowed = allowed
+      ? [
+          ...allowed,
+          ...(wrapP ? ["galley-p"] : []),
+          ...(wrapPre ? ["galley-pre"] : []),
+        ]
+      : undefined;
+    const markdownOptions: Omit<Options, "children" | "components" | "remarkPlugins" | "rehypePlugins"> = {
+      ...(urlTransform ? { urlTransform } : {}),
+      ...(skipHtml ? { skipHtml } : {}),
+      ...(allowedElements ? { allowedElements } : {}),
+      ...(disallowedElements ? { disallowedElements } : {}),
+      ...(unwrapDisallowed ? { unwrapDisallowed } : {}),
+    };
+    const liveMarkdownOptions = liveAllowed
+      ? { ...markdownOptions, allowedElements: liveAllowed }
+      : markdownOptions;
+    const directLive: DirectOptions = {
+      gfm: plugins.length > 0,
+      live: true,
+      components,
+      urlTransform,
+      allowed,
+      disallowed,
+      unwrapDisallowed,
+    };
+    const directSettled: DirectOptions = { ...directLive, live: false };
     return {
       customCode,
+      canWrapRows,
+      rowCache,
+      directLive,
+      directSettled,
+      markdownOptions,
+      liveMarkdownOptions,
       parser: (text: string) => parserFor(text, plugins, components),
       prepare: prepareTree,
-      local: [sectionTree(0, 0), prepareTree],
+      localLive: [sectionTree(0, 0, canWrapRows), prepareTree],
+      localSettled: undefined as Options["rehypePlugins"],
       parseRows: createRowParser(plugins, positioned),
-      components: {
+      settledComponents: components,
+      liveComponents: {
         "galley-p": Paragraph,
         "galley-pre": CodeBlock,
         ...components,
@@ -296,7 +372,7 @@ function useRenderer(plugins: Plugins, components: Options["components"]) {
         "galley-table": RowContainer,
       },
     };
-  }, [components, plugins]);
+  }, [components, plugins, urlTransform, skipHtml, allowedElements, disallowedElements, unwrapDisallowed, rowCache]);
 }
 
 const words = /^\p{L}[^\0\\`*_\[<&\r\n]*$/u;
@@ -308,28 +384,64 @@ function parserFor(text: string, plugins: Plugins, components: Options["componen
   return positioned;
 }
 
+function withSeparator(separate: boolean, children: ReactNode) {
+  if (!separate) return <>{children}</>;
+  return <>{Array.isArray(children) ? ["\n", ...children] : ["\n", children]}</>;
+}
+
 const Part = memo(function Part({
   text,
   offset,
   lines,
+  settled,
   linked,
+  definitions,
   renderer,
 }: Section & { renderer: ReturnType<typeof useRenderer> }) {
+  const live = !settled;
+
+  // Direct fast path: skip unified/remark/rehype/toJsxRuntime for simple prose,
+  // fences, definitions, tight lists, and pipe-delimited GFM tables.
+  if (!linked || definitions) {
+    const baseOpts = live ? renderer.directLive : renderer.directSettled;
+    const opts = definitions ? { ...baseOpts, definitions } : baseOpts;
+    const direct = renderDirect(text, offset, lines, opts, live ? renderer.rowCache : undefined);
+    if (direct !== undefined) return withSeparator(offset > 0, direct);
+  }
+  if (
+    live &&
+    renderer.rowCache.current &&
+    renderer.rowCache.current.partOffset >= offset &&
+    renderer.rowCache.current.partOffset <= offset + text.length
+  ) {
+    renderer.rowCache.current = undefined;
+  }
+
   const code = linked ? undefined : literalCode(text, renderer.customCode);
-  const rows = renderer.parseRows(linked || code ? undefined : text, offset, lines);
+  const rows =
+    live && renderer.canWrapRows && !linked && !code
+      ? renderer.parseRows(text, offset, lines)
+      : undefined;
   const source = linked ?? rows;
   const parser = source?.remarkPlugins ?? (code ? [code.restore] : renderer.parser(text));
-  let tree: Options["rehypePlugins"] = renderer.local;
-  if (source?.rehypePlugins) tree = [...source.rehypePlugins, renderer.prepare];
-  else if (offset && parser !== plain) tree = [sectionTree(offset, lines), renderer.prepare];
-  return (
-    <>
-      {!linked && offset > 0 && "\n"}
-      <Markdown components={renderer.components} remarkPlugins={parser} rehypePlugins={tree}>
-        {source?.children ?? code?.header ?? text}
-      </Markdown>
-    </>
-  );
+  let tree: Options["rehypePlugins"] = live ? renderer.localLive : renderer.localSettled;
+  if (source?.rehypePlugins) {
+    tree = live ? [...source.rehypePlugins, renderer.prepare] : source.rehypePlugins;
+  } else if (offset && parser !== plain) {
+    tree = live
+      ? [sectionTree(offset, lines, renderer.canWrapRows), renderer.prepare]
+      : [sectionTree(offset, lines, false)];
+  }
+  const mdOptions = live ? renderer.liveMarkdownOptions : renderer.markdownOptions;
+  const mdComponents = live ? renderer.liveComponents : renderer.settledComponents;
+  const rendered = Markdown({
+    ...mdOptions,
+    components: mdComponents,
+    remarkPlugins: parser,
+    rehypePlugins: tree,
+    children: source?.children ?? code?.header ?? text,
+  }) as ReactElement<{ children?: ReactNode }>;
+  return withSeparator(!linked && offset > 0, rendered.props.children);
 });
 
 // A new, unindented block after a blank line can stand alone. Keep list
@@ -362,9 +474,20 @@ interface History extends Resolved {
 
 const empty: History = { prefix: "", lines: 0, parts: [] };
 
+function countNewlines(text: string, from: number, to: number) {
+  let count = 0;
+  for (let i = text.indexOf("\n", from); i >= 0 && i < to; i = text.indexOf("\n", i + 1)) count++;
+  return count;
+}
+
 // Only the suffix after a confirmed boundary needs scanning. An edit,
 // a list continuation or a late definition can invalidate a previous cut.
-function advance(text: string, history: History, plugins: Plugins): History | null {
+function advance(
+  text: string,
+  history: History,
+  plugins: Plugins,
+  initial = false,
+): History | null {
   const { prefix } = history;
   if (prefix) {
     const tail = text.slice(prefix.length);
@@ -393,6 +516,14 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
     }
   }
   const tail = text.slice(history.prefix.length);
+  // Fast O(1) check for an unclosed flush-left code fence at the tail.
+  const tailFence = fence.exec(tail)?.[1];
+  if (tailFence) {
+    const firstNl = tail.indexOf("\n");
+    if (firstNl >= 0 && !tail.includes(tailFence, firstNl + 1)) {
+      return history;
+    }
+  }
   // An unfinished label cannot refer to an earlier definition yet.
   const lastBracket = tail.lastIndexOf("]");
   const reference =
@@ -438,6 +569,27 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   let definitions = false;
   let contentEnd = start;
   while (start < text.length) {
+    if (open) {
+      // Jump straight to the closing fence using indexOf instead of slicing every line.
+      const rest = text.slice(start);
+      if (/\r(?!\n)/.test(rest)) break;
+      const close = findClosingFence(rest, open);
+      if (!close) break;
+      const closeEnd = start + close.end;
+      const nextNl = text.indexOf("\n", closeEnd);
+      const closeLineEnd = nextNl < 0 ? text.length : text[nextNl - 1] === "\r" ? nextNl - 1 : nextNl;
+      if (reference >= 0 && start <= through && closeLineEnd >= reference) {
+        definitions = true;
+        content = false;
+      }
+      closed = true;
+      open = undefined;
+      contentEnd = closeLineEnd;
+      if (nextNl < 0) break;
+      lines += countNewlines(text, start, nextNl + 1);
+      start = nextNl + 1;
+      continue;
+    }
     const end = text.indexOf("\n", start);
     const lineEnd = end < 0 ? text.length : text[end - 1] === "\r" ? end - 1 : end;
     const line = text.slice(start, lineEnd);
@@ -447,13 +599,7 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
       definitions = true;
       content = false;
     }
-    if (open) {
-      const close = closer.exec(line)?.[1];
-      if (close && close.startsWith(open)) {
-        closed = true;
-        open = undefined;
-      }
-    } else if (!line) {
+    if (!line) {
       // Previous sections or the opening paragraph are already visible.
       if (visibleStart && start > through) content = true;
       blank = true;
@@ -504,16 +650,19 @@ function advance(text: string, history: History, plugins: Plugins): History | nu
   // Mount at most two sections for existing history, even in a long reply.
   const offset = history.prefix.length;
   const first = afterSyntax && afterSyntax !== last ? afterSyntax : beforeSyntax ?? last;
+  const born = initial && !offset ? { settled: true } : {};
   const parts = history.parts.concat({
     text: section(text, offset, first.end),
     offset,
     lines: history.lines,
+    ...born,
   });
   if (first !== last) {
     parts.push({
       text: section(text, first.offset, last.end),
       offset: first.offset,
       lines: first.lines,
+      ...born,
     });
   }
   const settled = text.slice(0, last.offset);
@@ -536,34 +685,83 @@ export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[numbe
     components,
     remarkPlugins,
     rehypePlugins,
-    ...options
+    urlTransform,
+    skipHtml,
+    allowedElements,
+    disallowedElements,
+    unwrapDisallowed,
+    allowElement,
+    remarkRehypeOptions,
+    ...rest
   }: GalleyProps) {
     const text = content ?? children ?? "";
     const [hasStreamed, setHasStreamed] = useState(streaming);
     if (streaming && !hasStreamed) setHasStreamed(true);
     // Only the unconfigured GFM preset has known section boundaries.
-    // Other plugins and filters can observe the whole document.
+    // Other plugins, element-index filters and invalid option combinations see the whole document.
     const configured = Boolean(
       (remarkPlugins?.length && (remarkPlugins.length !== 1 || remarkPlugins[0] !== gfm)) ||
         rehypePlugins?.length ||
-        Object.values(options).some((value) => value != null),
+        allowElement != null ||
+        remarkRehypeOptions != null ||
+        (allowedElements && disallowedElements) ||
+        Object.values(rest).some((value) => value != null),
     );
     const active = configured ? undefined : components;
     const [previous, setPrevious] = useState(() => active);
     const overrides = sameComponents(previous, active) ? previous : active;
     if (previous !== overrides) setPrevious(() => overrides);
 
+    const activeAllowed = configured ? undefined : allowedElements;
+    const [prevAllowed, setPrevAllowed] = useState(() => activeAllowed);
+    const stableAllowed = sameList(prevAllowed, activeAllowed) ? prevAllowed : activeAllowed;
+    if (prevAllowed !== stableAllowed) setPrevAllowed(() => stableAllowed);
+
+    const activeDisallowed = configured ? undefined : disallowedElements;
+    const [prevDisallowed, setPrevDisallowed] = useState(() => activeDisallowed);
+    const stableDisallowed = sameList(prevDisallowed, activeDisallowed)
+      ? prevDisallowed
+      : activeDisallowed;
+    if (prevDisallowed !== stableDisallowed) setPrevDisallowed(() => stableDisallowed);
+
+    const local: LocalOptions = useMemo(
+      () => ({
+        components: overrides,
+        urlTransform,
+        skipHtml: Boolean(skipHtml),
+        allowedElements: stableAllowed,
+        disallowedElements: stableDisallowed,
+        unwrapDisallowed: Boolean(unwrapDisallowed),
+      }),
+      [overrides, urlTransform, skipHtml, stableAllowed, stableDisallowed, unwrapDisallowed],
+    );
+
     const reply = useMemo(() => {
       if (configured) return;
-      if (hasStreamed) return <Streaming text={text} components={overrides} plugins={plugins} />;
-      const code = literalCode(text, Boolean(overrides));
-      const parser = code ? [code.restore] : parserFor(text, plugins, overrides);
-      return (
-        <Markdown components={overrides} remarkPlugins={parser}>
-          {code?.header ?? text}
-        </Markdown>
-      );
-    }, [configured, hasStreamed, text, overrides]);
+      if (hasStreamed) return <Streaming text={text} local={local} plugins={plugins} />;
+      const direct = renderDirect(text, 0, 0, {
+        gfm: plugins.length > 0,
+        live: false,
+        components: local.components,
+        urlTransform: local.urlTransform,
+        allowed: local.allowedElements ? new Set(local.allowedElements) : undefined,
+        disallowed: local.disallowedElements ? new Set(local.disallowedElements) : undefined,
+        unwrapDisallowed: local.unwrapDisallowed,
+      });
+      if (direct !== undefined) return <>{direct}</>;
+      const code = literalCode(text, Boolean(local.components));
+      const parser = code ? [code.restore] : parserFor(text, plugins, local.components);
+      return Markdown({
+        components: local.components,
+        remarkPlugins: parser,
+        ...(local.urlTransform ? { urlTransform: local.urlTransform } : {}),
+        ...(local.skipHtml ? { skipHtml: local.skipHtml } : {}),
+        ...(local.allowedElements ? { allowedElements: local.allowedElements } : {}),
+        ...(local.disallowedElements ? { disallowedElements: local.disallowedElements } : {}),
+        ...(local.unwrapDisallowed ? { unwrapDisallowed: local.unwrapDisallowed } : {}),
+        children: code?.header ?? text,
+      });
+    }, [configured, hasStreamed, text, local]);
     if (reply) return reply;
     if (
       gfm &&
@@ -576,7 +774,14 @@ export function createMarkdown(gfm?: NonNullable<Options["remarkPlugins"]>[numbe
         components={components}
         remarkPlugins={remarkPlugins}
         rehypePlugins={rehypePlugins}
-        {...options}
+        urlTransform={urlTransform}
+        skipHtml={skipHtml}
+        allowedElements={allowedElements}
+        disallowedElements={disallowedElements}
+        unwrapDisallowed={unwrapDisallowed}
+        allowElement={allowElement}
+        remarkRehypeOptions={remarkRehypeOptions}
+        {...rest}
       >
         {text}
       </Markdown>
@@ -590,23 +795,50 @@ const Sections = createGroups<Section, ReturnType<typeof useRenderer>>(
   },
 );
 
+interface StreamState {
+  readonly text: string;
+  readonly history: History;
+  readonly resolved: boolean;
+}
+
+function step(
+  text: string,
+  previous: History,
+  plugins: Plugins,
+  initial = false,
+): StreamState {
+  let history = previous;
+  let next = advance(text, history, plugins, initial);
+  let steps = 0;
+  while (next && next !== history && steps++ < 4) {
+    history = next;
+    next = advance(text, history, plugins);
+  }
+  return { text, history, resolved: next !== null };
+}
+
 function Streaming({
   text,
-  components,
+  local,
   plugins,
 }: {
   text: string;
-  components: Options["components"];
+  local: LocalOptions;
   plugins: Plugins;
 }) {
-  const [history, setHistory] = useState(() => advance(text, empty, plugins) ?? empty);
-  const next = advance(text, history, plugins);
-  if (next && next !== history) setHistory(next);
+  const [state, setState] = useState(() => step(text, empty, plugins, true));
+  let current = state;
+  if (current.text !== text) {
+    current = step(text, current.history, plugins);
+    setState(current);
+  }
 
-  const renderer = useRenderer(plugins, components);
+  const rowCache = useRef<DirectRowCache | undefined>(undefined);
+  const renderer = useRenderer(plugins, local, rowCache);
+  const { history, resolved } = current;
   const offset = history.prefix.length;
   const parts = history.parts.concat({ text: section(text, offset), offset, lines: history.lines });
-  const body = next ? { parts, footer: history.footer } : resolveLinks(text, parts, plugins, history);
+  const body = resolved ? { parts, footer: history.footer } : resolveLinks(text, parts, plugins, history);
   return (
     <>
       <Sections blocks={body.parts} context={renderer} streaming />

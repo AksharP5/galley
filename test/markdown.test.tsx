@@ -247,3 +247,66 @@ test("host components recognize lists and tables nested inside a quote", () => {
   expect(expected).toContain("<aside><ul>");
   expect(renderToStaticMarkup(<Gfm components={components}>{source}</Gfm>)).toBe(expected);
 });
+
+test("local react-markdown options match react-markdown across direct and fallback paths", () => {
+  const source =
+    "Read [guide](/docs) and [app](t3://thread/1) with **bold** and <span>raw</span>.\n\n" +
+    "```ts\nconst x = 1;\n```\n\n" +
+    "| File | Note |\n| --- | ---: |\n| [a.ts](t3://file/a.ts) | **ok** |\n| b.ts | `done` |";
+  const urlTransform = (url: string) => (url.startsWith("t3://") ? url : "/safe" + url);
+  const optionSets: Options[] = [
+    { urlTransform },
+    { skipHtml: true },
+    { allowedElements: ["p", "a", "strong", "pre", "code"] },
+    { disallowedElements: ["a", "code"], unwrapDisallowed: true },
+    { disallowedElements: ["pre", "strong"], unwrapDisallowed: false },
+  ];
+  for (const opts of optionSets) {
+    const expected = renderToStaticMarkup(
+      <Markdown remarkPlugins={[remarkGfm]} {...opts}>
+        {source}
+      </Markdown>,
+    );
+    for (const streaming of [true, false]) {
+      expect(
+        renderToStaticMarkup(
+          <Gfm streaming={streaming} {...opts}>
+            {source}
+          </Gfm>,
+        ),
+      ).toBe(expected);
+    }
+  }
+});
+
+test("direct definitions, reference links, tight lists and pipe tables match AST positions", () => {
+  const components: Components = {
+    p: ({ node, children }) => <p data-tree={JSON.stringify(node)}>{children}</p>,
+    ul: ({ node, children }) => <ul data-tree={JSON.stringify(node)}>{children}</ul>,
+    table: ({ node, children }) => <table data-tree={JSON.stringify(node)}>{children}</table>,
+    pre: ({ node, children }) => <pre data-tree={JSON.stringify(node)}>{children}</pre>,
+  };
+  for (const source of [
+    "[a]: /first\n[b]: https://example.org/second\n\nRead [guide][a] and [B] with **bold**.\n\nNext [a].",
+    "```ts\nconst a = 1;\n```",
+    "```ts\n\n```",
+    "```ts\r\nconst a = 1;\r\nconst b = 2;\r\n```",
+    "- One\n- Two with *em* and `code`\n- Three [link](/three)",
+    "| Col A | Col B | Col C |\n| --- | :--- | ---: |\n| [a.ts](/a) | **bold** | 1 |\n| b.ts | `code` | 2 |",
+  ]) {
+    const expected = renderToStaticMarkup(
+      <Markdown remarkPlugins={[remarkGfm]} components={components}>
+        {source}
+      </Markdown>,
+    );
+    for (const streaming of [true, false]) {
+      expect(
+        renderToStaticMarkup(
+          <Gfm streaming={streaming} components={components}>
+            {source}
+          </Gfm>,
+        ),
+      ).toBe(expected);
+    }
+  }
+});

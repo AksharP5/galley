@@ -130,6 +130,23 @@ Object.assign(window, {
       ),
     );
   },
+  filtered(text: string, baseline = false) {
+    const Renderer = baseline ? Markdown : Gfm;
+    const urlTransform = (url: string) => (url.startsWith("t3://") ? url : url);
+    flushSync(() =>
+      root.render(
+        <Renderer
+          components={{ strong: Button }}
+          remarkPlugins={[remarkGfm]}
+          urlTransform={urlTransform}
+          disallowedElements={["img"]}
+          skipHtml
+        >
+          {text}
+        </Renderer>,
+      ),
+    );
+  },
   batch(blocks: string[], streaming: boolean) {
     flushSync(() =>
       root.render(<Batch blocks={blocks} context={undefined} streaming={streaming} />),

@@ -66,7 +66,9 @@ export class Paragraph extends Component<ParagraphProps, Record<string, never>, 
         {...props}
         ref={(el) => {
           this.element = el;
-          if (el && plain) updateText(el, children);
+          if (!el) return;
+          if (plain) updateText(el, children);
+          else written.delete(el);
         }}
       >
         {plain ? this.initial : children}
@@ -74,6 +76,8 @@ export class Paragraph extends Component<ParagraphProps, Record<string, never>, 
     );
   }
 }
+
+const written = new WeakMap<Element, string>();
 
 function isText(node: ChildNode | null): node is Text {
   return node?.nodeType === Node.TEXT_NODE;
@@ -83,9 +87,13 @@ function isText(node: ChildNode | null): node is Text {
 // update only the changed suffix, even when a hidden reply becomes visible.
 // Replacing the whole node would collapse the reader's selection.
 function updateText(el: Element, text: string) {
-  const before = el.textContent;
-  if (before === text) return;
-  if (text.slice(0, before.length) === before) {
+  const before = written.get(el) ?? el.textContent;
+  if (before === text) {
+    written.set(el, text);
+    return;
+  }
+  written.set(el, text);
+  if (text.length > before.length && text.startsWith(before)) {
     const tail = el.lastChild;
     const suffix = text.slice(before.length);
     // Bound the amount of code laid out again when a token arrives.
@@ -98,7 +106,7 @@ function updateText(el: Element, text: string) {
   // Markdown supplies a final newline even while the last line is changing.
   // A correction or a closing fence can also remove several lines.
   let same = before.length - 1;
-  if (text.slice(0, same) !== before.slice(0, same)) {
+  if (same < 0 || text.slice(0, same) !== before.slice(0, same)) {
     same = 0;
     while (same < before.length && before[same] === text[same]) same++;
   }
@@ -106,7 +114,13 @@ function updateText(el: Element, text: string) {
   while (isText(el.lastChild)) {
     const tail = el.lastChild;
     if (tail.length > remove) {
-      tail.replaceData(tail.length - remove, remove, text.slice(same));
+      const suffix = text.slice(same);
+      if (tail.length < 512 || el.tagName === "P") {
+        tail.replaceData(tail.length - remove, remove, suffix);
+      } else {
+        tail.deleteData(tail.length - remove, remove);
+        if (suffix) el.append(suffix);
+      }
       return;
     }
     remove -= tail.length;

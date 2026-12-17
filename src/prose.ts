@@ -8,11 +8,11 @@ export const gfmSyntax = /[~:@&|\\\[]|www\./i;
 // Single-line paragraphs can contain plain text, isolated *words* or
 // **phrases**, single-backtick code and simple links. Each token must match at
 // the cursor. Any gap sends the entire section through the regular parser.
-const paragraphStart = /^[\p{L}*`\[]/u;
+export const paragraphStart = /^[\p{L}*`\[]/u;
 const paragraph = /([^\r\n]+)(?:\r?\n\r?\n|$)/y;
-const simpleLink =
+export const simpleLink =
   /\[([\p{L}\p{N}]+(?:[ ./-][\p{L}\p{N}]+)*)\]\(((?:https?:\/\/)?[\w./#?%+=~-]+)\)/uy;
-const tokens =
+export const tokens =
   /([^\0\\`*_\[<&\r\n]+)|`([^`\0\r\n]+)`(?!`)|(\*\*?)([\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*)\3(?=$|[ \t.,!?:;])/uy;
 
 function range(line: number, offset: number, start: number, end: number) {
@@ -125,19 +125,26 @@ function readFence(source: string, parse: (text: string) => Root) {
   for (const open of source.matchAll(/^( +)(?:```|~~~)[^\n]*/gm)) {
     const margin = open[1]!;
     const start = open.index + open[0].length + 1;
-    const body: string[] = [];
+    const stopBacktick = source.indexOf("```", start);
+    const stopTilde = source.indexOf("~~~", start);
+    const stopAt = Math.min(
+      stopBacktick < 0 ? source.length : stopBacktick,
+      stopTilde < 0 ? source.length : stopTilde,
+    );
+    let lineCount = 0;
     let lines = 0;
     let end = start;
-    for (let i = start; i < source.length;) {
+    for (let i = start; i < stopAt; ) {
       const next = source.indexOf("\n", i);
-      const line = source.slice(i, next < 0 ? undefined : next);
-      if ((line && !line.startsWith(margin)) || /```|~~~/.test(line)) break;
-      if (line.length > margin.length) {
-        lines = body.length;
+      const lineEnd = next < 0 ? source.length : next;
+      if (lineEnd > stopAt) break;
+      if (lineEnd > i && !source.startsWith(margin, i)) break;
+      if (lineEnd - i > margin.length) {
+        lines = lineCount;
         end = i;
       }
       if (next < 0) break;
-      body.push(line.slice(margin.length));
+      lineCount++;
       i = next + 1;
     }
     // Limit the cost of a second parse if this was an ambiguous opener.
@@ -148,7 +155,12 @@ function readFence(source: string, parse: (text: string) => Root) {
     while (block?.type === "list" || block?.type === "listItem")
       block = block.children.find(coversStart);
     if (block?.type !== "code" || block.position?.start.offset !== open.index + margin.length) return;
-    block.value = body.slice(0, lines).join("\n") + "\n" + block.value;
+    const chunk = source.slice(start, end);
+    const prefix = (chunk.startsWith(margin) ? chunk.slice(margin.length) : chunk).replaceAll(
+      "\n" + margin,
+      "\n",
+    );
+    block.value = prefix + block.value;
     shift(tree, end - start, lines, start);
     return tree;
   }
