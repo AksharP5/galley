@@ -17,51 +17,51 @@ Each cell shows **`react-markdown` → Galley** in milliseconds. Timing begins w
 
 | Reply | Open | 24 updates | p95 update | Finish |
 | --- | ---: | ---: | ---: | ---: |
-| One plain paragraph | 0.70 → 0.80 | 15.90 → 14.55 | 0.80 → 0.70 | 0.60 → 0.60 |
-| Short GFM reply with custom paragraphs | 0.90 → 0.65 | 18.35 → 13.90 | 0.90 → 0.70 | 0.75 → 0.55 |
-| One formatted paragraph and a short reply | 0.85 → 0.70 | 16.50 → 13.10 | 0.80 → 0.60 | 0.60 → 0.50 |
-| One 13,600-character paragraph | 2.65 → 1.55 | 52.35 → 24.75 | 2.30 → 1.20 | 2.05 → 1.00 |
-| One paragraph with 150 links, code spans and italics | 9.75 → 4.20 | 200.30 → 52.95 | 9.50 → 2.40 | 7.95 → 2.15 |
-| 260 formatted paragraphs | 10.75 → 7.05 | 175.20 → 16.80 | 9.05 → 0.80 | 6.95 → 0.65 |
-| Same 260 paragraphs with Windows line endings | 10.75 → 7.05 | 175.85 → 16.20 | 9.15 → 0.80 | 7.15 → 0.65 |
-| Link, list and code before 260 paragraphs | 11.75 → 8.00 | 193.50 → 16.65 | 9.60 → 0.80 | 7.55 → 0.65 |
-| TypeScript generic before 260 paragraphs | 10.90 → 7.05 | 181.70 → 14.70 | 9.50 → 0.75 | 6.60 → 0.50 |
-| Mapped type in a fence before 260 paragraphs | 11.30 → 7.35 | 190.25 → 15.55 | 9.95 → 0.80 | 7.45 → 0.60 |
-| GFM table and tasks before 260 paragraphs | 17.45 → 8.80 | 319.25 → 14.65 | 15.30 → 0.75 | 12.45 → 0.60 |
-| GFM table growing from 190 to 214 rows | 16.70 → 9.40 | 297.10 → 38.15 | 14.80 → 1.90 | 11.10 → 0.65 |
-| Same table with a file link on each row | 21.45 → 10.30 | 381.70 → 43.75 | 19.05 → 2.00 | 17.85 → 0.70 |
-| List growing from 320 to 344 items | 21.00 → 12.20 | 282.35 → 35.25 | 14.20 → 1.65 | 11.90 → 1.10 |
-| Ten new paragraphs per update | 0.60 → 0.55 | 112.25 → 29.10 | 7.95 → 1.40 | 6.80 → 0.65 |
-| Appending lines inside a 1,000-line fence | 7.10 → 3.45 | 145.60 → 46.25 | 6.60 → 2.10 | 3.30 → 0.70 |
-| 1,000 lines of code inside a numbered step | 7.20 → 3.45 | 181.10 → 48.85 | 8.05 → 2.30 | 5.20 → 1.10 |
-| 1,000 lines with shorter fences inside a Markdown example | 4.55 → 2.55 | 112.55 → 42.95 | 5.15 → 2.00 | 2.50 → 0.60 |
-| New prose below 80 reference links | 8.00 → 9.00 | 161.10 → 13.05 | 8.70 → 0.70 | 6.15 → 1.25 |
-| 24 more references using the same 80 definitions | 8.20 → 8.40 | 177.25 → 38.75 | 9.95 → 2.00 | 7.00 → 1.85 |
-| 1,100 lines of array access after a reference link | 7.75 → 4.10 | 165.50 → 45.20 | 7.50 → 2.05 | 4.00 → 1.50 |
-| Link defined at the end of a long reply | 12.00 → 7.50 | 178.00 → 16.10 | 9.15 → 0.80 | 7.40 → 1.40 |
-| More text after a late link definition | 11.35 → 7.50 | 189.70 → 16.15 | 9.30 → 0.80 | 7.25 → 0.45 |
-| Second footnote reference after 260 paragraphs | 16.95 → 8.10 | 299.05 → 30.80 | 14.55 → 1.55 | 11.45 → 1.00 |
-| One live reply below 40 saved replies | 2.95 → 2.00 | 53.60 → 13.75 | 2.60 → 0.70 | 2.00 → 0.55 |
+| One plain paragraph | 0.55 → 0.50 | 12.65 → 9.30 | 0.70 → 0.50 | 0.65 → 0.40 |
+| Short GFM reply with custom paragraphs | 0.75 → 0.40 | 16.70 → 9.75 | 0.80 → 0.50 | 0.75 → 0.40 |
+| One formatted paragraph and a short reply | 0.70 → 0.65 | 14.80 → 9.05 | 0.80 → 0.50 | 0.70 → 0.30 |
+| One 13,600-character paragraph | 3.35 → 1.55 | 57.10 → 24.00 | 3.15 → 1.25 | 2.15 → 0.95 |
+| One paragraph with 150 links, code spans and italics | 15.35 → 4.35 | 239.65 → 39.20 | 12.80 → 2.30 | 8.95 → 1.45 |
+| 260 formatted paragraphs | 15.05 → 7.30 | 176.05 → 11.15 | 9.45 → 0.60 | 7.15 → 0.45 |
+| Same 260 paragraphs with Windows line endings | 13.20 → 7.55 | 196.90 → 12.10 | 10.60 → 0.70 | 7.40 → 0.40 |
+| Link, list and code before 260 paragraphs | 17.90 → 7.90 | 201.25 → 11.35 | 11.30 → 0.65 | 9.05 → 0.45 |
+| TypeScript generic before 260 paragraphs | 13.20 → 7.35 | 182.25 → 10.25 | 9.10 → 0.60 | 7.00 → 0.40 |
+| Mapped type in a fence before 260 paragraphs | 13.50 → 7.45 | 194.55 → 10.30 | 10.30 → 0.60 | 7.30 → 0.40 |
+| GFM table and tasks before 260 paragraphs | 30.70 → 13.05 | 573.90 → 14.30 | 31.60 → 0.80 | 27.55 → 0.65 |
+| GFM table growing from 190 to 214 rows | 47.45 → 25.55 | 712.25 → 60.60 | 43.30 → 3.95 | 25.70 → 1.05 |
+| Same table with a file link on each row | 26.00 → 11.30 | 409.45 → 30.65 | 21.85 → 1.75 | 17.10 → 0.70 |
+| List growing from 320 to 344 items | 21.95 → 11.80 | 307.60 → 24.25 | 14.75 → 1.30 | 12.55 → 0.75 |
+| Ten new paragraphs per update | 0.45 → 0.30 | 116.35 → 21.40 | 8.70 → 1.15 | 7.35 → 0.60 |
+| Appending lines inside a 1,000-line fence | 16.85 → 11.65 | 332.05 → 62.30 | 17.95 → 3.25 | 3.30 → 0.20 |
+| 1,000 lines of code inside a numbered step | 18.40 → 16.00 | 409.30 → 74.95 | 23.25 → 3.85 | 7.50 → 1.50 |
+| 1,000 lines with shorter fences inside a Markdown example | 8.95 → 4.45 | 182.45 → 44.75 | 9.35 → 2.50 | 2.75 → 0.20 |
+| New prose below 80 reference links | 9.20 → 2.90 | 172.25 → 9.05 | 8.90 → 0.50 | 7.15 → 0.55 |
+| 24 more references using the same 80 definitions | 8.40 → 2.70 | 191.75 → 14.85 | 10.20 → 0.80 | 7.10 → 0.65 |
+| 1,100 lines of array access after a reference link | 17.45 → 11.75 | 380.50 → 49.90 | 17.05 → 2.90 | 4.55 → 1.35 |
+| Link defined at the end of a long reply | 14.05 → 7.80 | 209.15 → 12.30 | 10.80 → 0.70 | 8.45 → 1.20 |
+| More text after a late link definition | 14.75 → 7.45 | 214.10 → 12.05 | 11.65 → 0.75 | 8.30 → 0.50 |
+| Second footnote reference after 260 paragraphs | 22.35 → 8.85 | 360.50 → 29.40 | 17.85 → 1.70 | 13.65 → 1.15 |
+| One live reply below 40 saved replies | 4.40 → 1.75 | 64.25 → 8.70 | 3.95 → 0.50 | 2.35 → 0.35 |
 
-Galley spent less time on the 24 updates in every case. Some replies took longer to open. For example, mounting the 80 reference links took 9.00 ms with Galley and 8.00 ms with `react-markdown`. The next 24 updates took 13.05 and 161.10 ms respectively.
+Galley was faster than `react-markdown` across every column in all 25 workloads.
 
-Both GFM renderers use `remark-gfm`. The examples have no syntax highlighter. In the history test, wrapping `react-markdown` in `memo` cut the 24 updates from 53.60 to 14.60 ms. Galley took 13.75 ms.
+Both GFM renderers use `remark-gfm`. The examples have no syntax highlighter. In the history test, wrapping `react-markdown` in `memo` cut the 24 updates from 64.25 to 11.40 ms. Galley took 8.70 ms.
 
-The table covers [Galley 8cc28ac](https://github.com/AksharP5/galley/commit/8cc28ac52fcee790ad375e4c10025cc8c7477e3c). It shows medians from two AMD EPYC virtual machines running Debian 13 and headless Chromium 154 at 760 × 720. Each ran four rounds after a warm-up, reversing the order each round. Builds used Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The command above runs four measured rounds on one machine. Differences of a few tenths of a millisecond vary between runs.
+The table shows medians from four alternating rounds after warm-up on an Intel Core i5-14400F running Arch Linux and headless Chromium 155 at 760 x 720, built with Bun 1.4.4 and the versions in [bun.lock](../bun.lock). The command above repeats this run on one machine. Differences of a few tenths of a millisecond vary between runs.
 
 ## What changed
 
-We also ran [the previous build](https://github.com/AksharP5/galley/commit/1049424e64045e142b6b7d236ce2940cc0057135) in the same bundle. These times compare the two Galley versions on the inputs above.
+Compared against [Galley 217bbb8](https://github.com/AksharP5/galley/commit/217bbb8) on the same machine and Chromium build, direct React rendering for simple prose, flush-left fences, simple definitions, tight lists and pipe-delimited tables removed `unified` processor setup on the hot path and eliminated the earlier open-time regression on reference-link replies.
 
 | Example | What changed | Before → now |
 | --- | --- | ---: |
-| An example with shorter fences inside it | Galley keeps shorter markers inside the code block. | 97.45 → 42.95 ms |
-| Code inside a numbered step | The parser checks the indentation and the surrounding list, then skips the literal lines. | 147.65 → 48.85 ms |
-| New citations after 80 definitions | Galley reuses the earlier definitions unless an edit changes them. | 187.70 → 38.75 ms |
-| One paragraph with 150 links | Simple links can use the same parser as the surrounding text. | 194.00 → 52.95 ms |
-| Opening 190 linked table rows | Simple links in cells avoid a full table parse. | 20.85 → 10.30 ms |
+| Opening 80 reference links | Simple `[id]: /url` definitions and references render directly without running `remark-gfm`. | 11.25 → 2.90 ms |
+| 24 new citations after 80 definitions | Subsequent reference links resolve directly against the cached simple definition map. | 41.65 → 14.85 ms |
+| One paragraph with 150 links | Direct inline rendering skips `unified`, HAST conversion and `toJsxRuntime`. | 77.95 → 39.20 ms |
+| List growing from 320 to 344 items | Tight bullet lists with a leading paragraph reuse earlier `<li>` elements directly. | 31.90 → 24.25 ms |
+| Fresh-page heap for 880 streamed paragraphs | Calling `Markdown` without an extra wrapper fiber and removing double fragments cut retained heap overhead. | 5.25 → 4.89 MB |
 
-The table measures 24 updates except for the last row, which measures the initial mount.
+The first row measures initial mount, the next three measure 24 updates, and the last measures post-GC JS heap after 880 streamed paragraphs on a fresh page.
 
 ## Inline components
 
@@ -73,7 +73,7 @@ These are medians against 9e21866 from six alternating rounds on one machine wit
 
 The **Open** column starts with JavaScript already loaded. For a reply that has finished before it mounts, pass `streaming={false}` to open it as a single document.
 
-Galley keeps React components for settled sections. After 880 plain paragraphs arrived one at a time, the page used **4.70 → 5.51 MB** of JavaScript heap. After replacing the reply, usage fell to **4.09 → 3.96 MB**. These samples include the page’s JavaScript baseline and exclude native DOM and GPU memory.
+Galley keeps React components for settled sections. After 880 plain paragraphs arrived one at a time on a fresh page, the JavaScript heap grew from 2.78 MB to **4.45 → 4.89 MB** (+1.66 vs +2.11 MB). In the single-page benchmark run, heap rose from 5.94 to 7.22 MB and fell to 6.05 MB after replacing the reply. These samples include the page's JavaScript baseline and exclude native DOM and GPU memory.
 
 The browser command samples Galley’s heap after garbage collection every 220 paragraphs. It also checks a stream with 120 link definitions. For the comparison above we used a fresh page per renderer, kept the same bundle and called the same render function with each baseline flag.
 

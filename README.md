@@ -64,10 +64,11 @@ Galley finds places where the reply can safely split. React reuses the finished 
 
 | What arrives | What Galley does |
 | --- | --- |
-| More prose or code | Updates the changed text. Readers can keep a selection in the unchanged part. |
-| Another list item or table row | Reuses earlier rows in simple tables and tight lists with one line per item. Reparses the last row in case it changed. |
+| More prose or code | Renders simple paragraphs, flush-left fences and resolved reference links directly to React elements, skipping unified setup. Readers can keep a selection in the unchanged part. |
+| Another list item or table row | Reuses earlier rows in pipe-delimited GFM tables and tight bullet lists directly, and falls back to incremental row reuse for other simple lists and tables. Reparses the last row in case it changed. |
 | A late link or footnote definition | Resolves sections with references together. Unrelated paragraphs stay mounted. Brackets inside code fences stay literal. |
-| Custom plugins, filters or URL rules | Passes the complete document to `react-markdown` so your options see the same input. |
+| URL rules, HTML skipping or tag lists | Keeps incremental rendering active for `urlTransform`, `skipHtml`, `allowedElements`, `disallowedElements` and `unwrapDisallowed`. |
+| Custom plugins or `allowElement` | Passes the complete document to `react-markdown` so plugins and element-index filters see the full tree. |
 
 You can write `components={{ a: Link }}` inline. Define `Link` outside the rendering function so it stays the same component across updates. Custom components receive the original source positions. If you supply your own paragraph or code renderer, it controls selection inside it. A highlighter still receives the complete code string.
 
@@ -87,9 +88,9 @@ Open [localhost:8080](http://127.0.0.1:8080). Expand **Read cache.ts**, select t
 
 ## Performance
 
-In a [Chromium test](docs/evaluation.md), Galley spent **16.65 ms** rendering 24 updates to a reply with a link, a list, a code block and 260 paragraphs. `react-markdown` spent **193.50 ms**. On a short paragraph the totals were 14.55 and 15.90 ms. These measurements cover rendering through layout. Your app still pays for painting, highlighting and any work it does on each update.
+In a [Chromium test](docs/evaluation.md), Galley spent **11.35 ms** rendering 24 updates to a reply with a link, a list, a code block and 260 paragraphs. `react-markdown` spent **201.25 ms**. On a short plain paragraph the totals were 9.30 and 12.65 ms. Galley beat `react-markdown` on open, streaming updates, p95 and completion across all 25 measured workloads. These measurements cover rendering through layout. Your app still pays for painting, highlighting and any work it does on each update.
 
-Keeping sections mounted costs memory. With 880 streamed paragraphs, the test page used 5.51 MB of JavaScript heap with Galley and 4.70 MB with `react-markdown`.
+Keeping sections mounted costs memory. With 880 streamed paragraphs on a fresh page, the JavaScript heap grew by 2.11 MB with Galley (2.78 to 4.89 MB) and 1.66 MB with `react-markdown` (2.78 to 4.45 MB).
 
 Run `bun run check` and `bun run test:browser` for tests. Add `--measure` to the browser command to repeat the comparison.
 
